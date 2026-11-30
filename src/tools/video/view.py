@@ -644,13 +644,20 @@ class VideoToolsView(QWidget):
 
             jid = self._queue.enqueue(f"Video → GIF: {in_p.name}", "Video to GIF", str(in_p), str(out_p), _worker)
 
-            def _on_done(done_id: str, ok: bool, _msg: str):
-                if done_id == jid and ok and out_p.exists():
-                    mov = QMovie(str(out_p))
-                    self._gif_preview.setMovie(mov)
-                    mov.start()
+            # Use a one-shot lambda to avoid accumulating duplicate connections on
+            # repeated calls to _run_gif.
+            _conn: list = []
 
-            self._queue.job_finished.connect(_on_done)
+            def _on_done(done_id: str, ok: bool, _msg: str):
+                if done_id == jid:
+                    if _conn:
+                        self._queue.job_finished.disconnect(_conn[0])
+                    if ok and out_p.exists():
+                        mov = QMovie(str(out_p))
+                        self._gif_preview.setMovie(mov)
+                        mov.start()
+
+            _conn.append(self._queue.job_finished.connect(_on_done))
             ToastBus.notify("Queued GIF creation job.", "success")
         except Exception as exc:
             ToastBus.notify(str(exc), "error")

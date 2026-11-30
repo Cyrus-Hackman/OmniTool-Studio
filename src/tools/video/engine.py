@@ -166,7 +166,7 @@ def compress_video(
     try:
         proc.run(args, duration=info.duration, progress_cb=ctx.report if ctx else None)
     except RuntimeError as hw_err:
-        if use_hw and "vaapi" in str(args) or "nvenc" in str(args):
+        if use_hw and ("vaapi" in str(args) or "nvenc" in str(args)):
             logger.warning("Hardware encoding failed (%s); falling back to CPU encoding.", hw_err)
             return compress_video(
                 input_path, output_path, mode, codec_family, crf, preset,

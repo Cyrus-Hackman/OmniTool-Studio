@@ -80,7 +80,8 @@ def resolve_safe_output(
 
     pol = policy or settings.get("overwrite_policy", "rename")
     target = out_dir / output_name
-    in_resolved = Path(input_path).resolve() if input_path else None
+    # Guard: Path(None) raises TypeError; treat falsy input_path as "no source"
+    in_resolved = Path(input_path).resolve() if input_path is not None else None
     active = active_outputs or set()
 
     def _conflicts(p: Path) -> bool:

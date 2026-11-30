@@ -47,6 +47,8 @@ def compute_waveform_peaks(path: str | Path, num_points: int = 360) -> List[floa
     """
     validate_input_file(path)
     info = probe_media(path)
+    if not info.audio_streams:
+        raise ValueError("No audio stream found in the selected file.")
     duration = max(info.duration, 0.1)
     sample_rate = 4000
     total_samples_est = max(1, int(duration * sample_rate))
