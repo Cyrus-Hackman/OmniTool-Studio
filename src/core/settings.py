@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+import tempfile
 import threading
 from pathlib import Path
 from platformdirs import user_data_dir
@@ -36,7 +37,7 @@ class Settings:
         self._defaults = {
             "theme": "dark",
             "output_dir": str(Path.home() / "OmniTool-Output"),
-            "tmp_dir": str(Path("/tmp/omnitool")),
+            "tmp_dir": str(Path(tempfile.gettempdir()) / f"omnitool-{os.getuid()}"),
             "cpu_threads": str(os.cpu_count() or 4),
             "hw_accel": "auto",
             "notifications": "true",
@@ -158,8 +159,13 @@ class Settings:
 
     def ensure_tmp_dir(self) -> Path:
         p = Path(self.get("tmp_dir"))
-        p.mkdir(parents=True, exist_ok=True)
-        return p
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+            return p
+        except OSError:
+            fallback = Path(tempfile.gettempdir()) / f"omnitool-{os.getuid()}"
+            fallback.mkdir(parents=True, exist_ok=True)
+            return fallback
 
     def safe_output_path(self, directory: Path, name: str) -> Path:
         policy = self.get("overwrite_policy", "rename")

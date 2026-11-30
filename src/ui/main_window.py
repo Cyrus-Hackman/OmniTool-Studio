@@ -1,5 +1,6 @@
 """Main Desktop Window with sidebar navigation, header bar, stacked modules, and toast notifications."""
 
+import sys
 from pathlib import Path
 from typing import Dict
 
@@ -47,7 +48,10 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
         self.resize(1320, 840)
 
-        icon_path = Path(__file__).resolve().parents[2] / "resources" / "icon.svg"
+        base_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+        icon_path = base_dir / "resources" / "icon.svg"
+        if not icon_path.exists():
+            icon_path = Path("/usr/share/icons/hicolor/scalable/apps/omnitool-studio.svg")
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
 
