@@ -239,10 +239,16 @@ class ArchiveToolsView(QWidget):
             lambda ctx: archive_engine.extract_archive(str(arc_p), str(dest), pwd, selected, ctx),
         )
         if open_after:
+            _conn: list = []
+
             def _on_done(done_id: str, ok: bool, _m: str):
-                if done_id == jid and ok and dest.exists():
-                    subprocess.Popen(["xdg-open", str(dest)])
-            self._queue.job_finished.connect(_on_done)
+                if done_id == jid:
+                    if _conn:
+                        self._queue.job_finished.disconnect(_conn[0])
+                    if ok and dest.exists():
+                        subprocess.Popen(["xdg-open", str(dest)])
+
+            _conn.append(self._queue.job_finished.connect(_on_done))
         ToastBus.notify("Queued archive extraction.", "success")
 
     # ---- Tab 3: Batch Extract ----

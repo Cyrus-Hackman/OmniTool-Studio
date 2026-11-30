@@ -5,7 +5,6 @@ from datetime import datetime
 from pathlib import Path
 
 import humanize
-import magic
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
