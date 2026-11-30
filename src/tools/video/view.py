@@ -467,6 +467,14 @@ class VideoToolsView(QWidget):
 
     def _vm_check(self):
         files = [self._vmerge_list.item(i).text() for i in range(self._vmerge_list.count())]
+        if not files:
+            ToastBus.notify("Add at least one video before checking compatibility.", "warning")
+            return
+        # Validate that all listed paths actually exist
+        missing = [f for f in files if not Path(f).exists()]
+        if missing:
+            ToastBus.notify(f"{len(missing)} file(s) no longer exist on disk — remove them from the list.", "error")
+            return
         try:
             ok, msg = video_engine.check_merge_compatibility(files)
             self._vm_compat_lbl.setText(msg)
@@ -479,6 +487,11 @@ class VideoToolsView(QWidget):
         files = [self._vmerge_list.item(i).text() for i in range(self._vmerge_list.count())]
         if len(files) < 2:
             ToastBus.notify("Add at least 2 videos.", "warning")
+            return
+        # Validate that all listed paths actually exist before queuing
+        missing = [f for f in files if not Path(f).exists()]
+        if missing:
+            ToastBus.notify(f"{len(missing)} file(s) no longer exist on disk — remove them first.", "error")
             return
         try:
             name = self._vm_name.text().strip() or "merged_video.mp4"
