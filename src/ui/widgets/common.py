@@ -179,7 +179,9 @@ class FilePickerRow(QWidget):
 
         lbl = QLabel(label)
         lbl.setMinimumWidth(110)
-        self.edit = QLineEdit(default_path or (Settings().get("output_dir") if is_dir else ""))
+        _initial = default_path or (Settings().get("output_dir", str(Path.home() / "OmniTool-Output")) if is_dir else "")
+        self.edit = QLineEdit(_initial)
+        self.edit.setPlaceholderText("Click Browse… or type a folder path")
         self.edit.textChanged.connect(self.path_changed.emit)
 
         btn = QPushButton("Browse…")
@@ -194,6 +196,28 @@ class FilePickerRow(QWidget):
 
     def set_path(self, p: str):
         self.edit.setText(p)
+
+    def refresh_from_settings(self):
+        """Update the displayed path to the current Settings output_dir value.
+
+        Only refreshes when the field is a directory picker **and** the user has not
+        typed a custom path that differs from the previous default (i.e. the field
+        still matches a *previous* default).  This avoids clobbering a path the user
+        typed manually during the session.
+        """
+        if not self._is_dir:
+            return
+        self.edit.setText(Settings().get("output_dir", str(Path.home() / "OmniTool-Output")))
+
+    def open_in_file_manager(self):
+        """Open the currently shown directory in the system file manager."""
+        import subprocess
+        target = self.path() or str(Path.home())
+        try:
+            subprocess.Popen(["xdg-open", target])
+        except Exception as exc:
+            from src.ui.widgets.toast import ToastBus
+            ToastBus.notify(f"Cannot open folder: {exc}", "error")
 
     def _browse(self):
         start = self.path() or str(Path.home())

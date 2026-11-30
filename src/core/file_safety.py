@@ -72,7 +72,10 @@ def resolve_safe_output(
     - Avoids colliding with any currently queued/running output paths.
     """
     settings = Settings()
-    out_dir = Path(output_dir) if output_dir else settings.ensure_output_dir()
+    # Guard: Path("") resolves to CWD (the app directory), not the output dir.
+    # Treat any falsy or whitespace-only string as "not provided".
+    _od = str(output_dir).strip() if output_dir is not None else ""
+    out_dir = Path(_od) if _od else settings.ensure_output_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if not os.access(out_dir, os.W_OK):

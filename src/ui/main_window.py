@@ -162,6 +162,7 @@ class MainWindow(QMainWindow):
         self._history_view = HistoryView()
         self._settings_view = SettingsView()
         self._settings_view.theme_changed.connect(self._apply_theme)
+        self._settings_view.settings_saved.connect(self._refresh_output_dirs)
 
         pages_map = {
             "dashboard": self._dash_view,
@@ -233,6 +234,18 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app:
             app.setStyleSheet(build_stylesheet(theme))
+
+    def _refresh_output_dirs(self):
+        """Refresh every FilePickerRow across all tool views after Settings are saved.
+
+        Walks all descendant widgets of every tool page and calls
+        ``refresh_from_settings()`` on any ``FilePickerRow`` found, so the new
+        output directory is immediately reflected without restarting the app.
+        """
+        from src.ui.widgets.common import FilePickerRow
+        for widget in self._pages.values():
+            for picker in widget.findChildren(FilePickerRow):
+                picker.refresh_from_settings()
 
     def _show_toast(self, message: str, kind: str):
         self._toast.show_message(message, kind)

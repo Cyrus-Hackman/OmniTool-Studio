@@ -24,6 +24,7 @@ class SettingsView(QWidget):
     """Settings & System Dependency Checker."""
 
     theme_changed = Signal(str)
+    settings_saved = Signal()   # emitted after every successful save
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -192,6 +193,7 @@ class SettingsView(QWidget):
         Path(self._tmp_dir.path()).mkdir(parents=True, exist_ok=True)
 
         self.theme_changed.emit(theme)
+        self.settings_saved.emit()
         ToastBus.notify("Settings saved.", "success")
 
     def _refresh_deps(self):
