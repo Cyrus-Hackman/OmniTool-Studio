@@ -1,5 +1,6 @@
 """Reusable UI widgets: Card, DropZone, FilePickerRow, SectionTitle, and Toast notifications."""
 
+import subprocess
 from pathlib import Path
 from typing import List, Optional
 
@@ -219,7 +220,6 @@ class FilePickerRow(QWidget):
 
     def open_in_file_manager(self):
         """Open the currently shown directory in the system file manager."""
-        import subprocess
         target = self.path() or str(Path.home())
         try:
             subprocess.Popen(["xdg-open", target])
