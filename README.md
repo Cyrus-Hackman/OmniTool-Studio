@@ -1,43 +1,265 @@
+<div align="center">
+
+<img src="resources/icon.svg" alt="OmniTool Studio" width="120" height="120"/>
+
 # OmniTool Studio
 
-A fast, offline, local-first desktop media & file utility for **Zorin OS** and Ubuntu-based Linux distributions, built with **Python 3** and **PySide6**.
+**The all-in-one offline media & file powerhouse for Linux**
 
-## Features
+[![Version](https://img.shields.io/badge/version-1.0.0-6366f1?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMiAyQzYuNDggMiAyIDYuNDggMiAxMnM0LjQ4IDEwIDEwIDEwIDEwLTQuNDggMTAtMTBTMTcuNTIgMiAxMiAyeiIvPjwvc3ZnPg==)](https://github.com/Cyrus-Hackman/OmniTool-Studio)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+[![PySide6](https://img.shields.io/badge/PySide6-6.x-41cd52?style=for-the-badge&logo=qt&logoColor=white)](https://doc.qt.io/qtforpython/)
+[![License](https://img.shields.io/badge/license-MIT-f59e0b?style=for-the-badge)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Linux-e11d48?style=for-the-badge&logo=linux&logoColor=white)](https://zorin.com/os/)
+[![Tests](https://img.shields.io/badge/tests-15%20passing-22c55e?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
 
-- **Dashboard**: Quick-action cards, recently processed files, live queue summary, storage & system telemetry.
-- **Audio Tools**: Waveform cutter & middle trimmer, compressor with size estimation, batch converter, merger with silence gaps, video audio extractor, LUFS/Peak normalizer, pitch-preserving speed changer, silence remover, Mutagen metadata & cover art editor, microphone recorder.
-- **Video Tools**: Compressor (H.264 / H.265 / AV1, hardware acceleration detection + CPU fallback, **Visually Lossless** vs **True Lossless** modes, never upscales or silently alters FPS), video cutter with preview, merger with compatibility check, batch converter, Video → GIF, rotator/flipper, resizer, screenshot & thumbnail sheets, subtitle extractor/muxer/converter, watermark tool, metadata viewer.
-- **Image Tools**: Before & After live preview, compress, convert (JPG, PNG, WEBP, BMP, TIFF), resize, crop, rotate/flip, brightness/contrast/saturation adjustments, text watermark, batch processing, EXIF inspector & privacy stripper.
-- **File Compressor & Archive Manager**: Create and extract ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ with compression levels, optional passwords, content inspection, selective extraction, and batch extraction.
-- **Universal File Converter**: Category-organized conversions across Audio, Video, Images, Documents, and Archives.
-- **PDF & Document Tools**: Merge, split, extract pages, compress, rotate, Images → PDF, metadata & scanned-PDF detection with offline Tesseract OCR.
-- **File Manager & Everyday Utilities**: Local File Manager (with safe Trash), Batch File Renamer, SHA-256 Duplicate Finder, File Splitter/Joiner, Checksum Generator/Verifier, Metadata Inspector, Folder Size Analyzer, QR Code Generator (PNG/SVG), Text Utilities, Color Picker.
-- **Processing Queue & History**: Sequential or 2-worker queue with pause/resume/cancel/retry, progress/speed/ETA, SQLite history, and safe conflict resolution.
+<br/>
 
-## Development Setup
+> 🔒 **100% offline.** No account. No cloud. No subscription. Everything runs on your machine.
+
+<br/>
+
+[✨ Features](#-features) · [🚀 Quick Start](#-quick-start) · [🛠 Development](#-development) · [📦 Packaging](#-packaging) · [🧪 Testing](#-testing)
+
+</div>
+
+---
+
+## ✨ Features
+
+OmniTool Studio packs **12 fully functional modules** into one polished, dark-themed desktop application.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🎵 Audio Tools
+- **Waveform Cutter & Trimmer** — visual waveform, millisecond precision
+- **Compressor** — adjustable bitrate, sample rate, mono/stereo, estimated output size
+- **Batch Converter** — MP3, WAV, FLAC, AAC, OGG, M4A and more
+- **Merger** — reorder tracks, configurable silence gaps
+- **Audio Extractor** — rip audio from any video, re-encode or preserve
+- **LUFS / Peak Normalizer** — broadcast-standard loudness control
+- **Speed Changer** — pitch-preserving tempo adjustment
+- **Silence Remover** — smart detection and trimming
+- **Metadata Editor** — title, artist, album, year, genre, cover art via Mutagen
+- **Microphone Recorder** — device selection, local save
+
+</td>
+<td width="50%" valign="top">
+
+### 🎬 Video Tools
+- **Compressor** — H.264 / H.265 / AV1, CRF controls, HW acceleration + CPU fallback
+  - *Visually Lossless* mode: minimal perceptual quality loss
+  - *True Lossless* mode: genuine lossless codecs, no silent changes
+  - Never upscales or silently alters frame rate
+- **Cutter** — stream-copy or frame-accurate re-encode
+- **Merger** — multi-clip with resolution & codec compatibility check
+- **Batch Converter** — MP4, MKV, MOV, AVI, WEBM
+- **Video → GIF** — region select, frame rate & dimensions
+- **Rotator / Flipper** — 90°, 180°, 270°, H/V flip
+- **Resizer** — common presets + custom aspect-ratio-safe dimensions
+- **Screenshot & Thumbnails** — single frames or full thumbnail sheets
+- **Subtitle Tools** — extract, mux, convert SRT / ASS
+- **Watermark** — text or image, position, opacity, size
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🖼 Image Tools
+- Compress, convert, resize, crop, rotate, flip
+- Live **Before / After** side-by-side preview
+- Brightness, contrast & saturation sliders
+- Text watermarking
+- EXIF inspector & **privacy-safe metadata stripper**
+- Batch processing across JPEG, PNG, WEBP, BMP, TIFF
+
+</td>
+<td width="50%" valign="top">
+
+### 📄 PDF & Document Tools
+- Merge · Split · Extract pages · Rotate pages
+- Compress PDFs
+- Images → PDF (EXIF-aware orientation)
+- Extract text — offline Tesseract OCR for scanned docs
+- PDF metadata viewer
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🗜 File Compressor & Archive Manager
+- Create and extract **ZIP · 7Z · TAR · TAR.GZ · TAR.BZ2 · TAR.XZ**
+- Password-protected archives (AES where supported)
+- Browse archive contents before extracting
+- Selective extraction, batch extraction
+- Compression ratio & size-savings display
+- Zip-slip attack prevention
+
+</td>
+<td width="50%" valign="top">
+
+### 🔧 Utilities
+- **Batch File Renamer** — find/replace, prefix/suffix, sequential numbering, date-based
+- **SHA-256 Duplicate Finder** — hash-based, preview before any action, never auto-deletes
+- **File Splitter & Joiner** — configurable chunk sizes
+- **Checksum Generator / Verifier** — MD5, SHA-1, SHA-256, SHA-512
+- **Metadata Inspector** — deep file info
+- **Folder Size Analyzer**
+- **QR Code Generator** — PNG & SVG export
+- **Text Utilities** — case conversion, word count, encoding tools
+- **Color Picker**
+
+</td>
+</tr>
+</table>
+
+### 📊 Dashboard · ⏳ Processing Queue · 🕒 History · ⚙ Settings
+
+| Module | Highlights |
+|--------|-----------|
+| **Dashboard** | Quick-access cards, recent files, live queue summary, storage & system telemetry, favourite tools |
+| **Processing Queue** | Sequential or 2-worker parallel, pause / resume / cancel / retry, speed & ETA display |
+| **History** | SQLite-backed full job log, re-open output folder with one click |
+| **Settings** | Dark / Light theme, global output folder (live-refreshes all tabs on save), CPU threads, HW acceleration policy, overwrite conflict resolution |
+
+---
+
+## 🚀 Quick Start
+
+### One-command install
 
 ```bash
-cd ~/Desktop/OmniTool-Studio
-chmod +x scripts/setup.sh scripts/build.sh
-./scripts/setup.sh
+bash ~/Desktop/OmniTool-Studio/install.sh
 ```
 
-Run the application:
+Then launch from your **Zorin OS app menu** — search `OmniTool Studio` — or via terminal:
+
 ```bash
-.venv/bin/python main.py
+omnitool-studio
 ```
 
-Run automated tests:
+> **Output files** are saved to `~/OmniTool-Output` by default — fully accessible from your file manager, shareable via any app. Change it any time in **Settings → Default Output**.
+
+---
+
+## 🛠 Development
+
+### Prerequisites
+
 ```bash
-.venv/bin/pytest -v
+# System packages
+sudo apt install -y git python3 python3-venv ffmpeg sox flac \
+  tesseract-ocr p7zip-full poppler-utils qpdf libmagic1 \
+  libsndfile1 libportaudio2 portaudio19-dev libgl1
+
+# Clone & set up
+git clone https://github.com/Cyrus-Hackman/OmniTool-Studio.git
+cd OmniTool-Studio
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt    # or run scripts/setup.sh
 ```
 
-## Packaging (PyInstaller)
+### Run from source
 
 ```bash
+source .venv/bin/activate
+python main.py
+```
+
+### Project layout
+
+```
+OmniTool-Studio/
+├── main.py                   # Entry point
+├── install.sh                # One-shot installer
+├── resources/                # Icons & assets
+├── src/
+│   ├── core/                 # Settings, queue, FFmpeg runner, file safety
+│   ├── tools/
+│   │   ├── audio/            # Audio engine + view
+│   │   ├── video/            # Video engine + view
+│   │   ├── image/            # Image engine + view
+│   │   ├── pdf/              # PDF engine + view
+│   │   ├── files/            # Archive, converter, file manager
+│   │   └── utils/            # Utilities engine + view
+│   └── ui/
+│       ├── main_window.py    # Root window & sidebar
+│       ├── theme.py          # Dark/Light stylesheet
+│       ├── views/            # Dashboard, Queue, History, Settings
+│       └── widgets/          # Card, DropZone, FilePickerRow, Toast
+└── tests/
+    └── test_engines.py       # 15 integration tests
+```
+
+---
+
+## 🧪 Testing
+
+```bash
+source .venv/bin/activate
+QT_QPA_PLATFORM=offscreen pytest -v
+```
+
+```
+✅ 15 passed  ·  0 failed  ·  ~17s
+```
+
+Covers: file safety, zip-slip prevention, audio / video / image / PDF / archive engines, processing queue, main window instantiation, EXIF orientation, concurrent Settings writes, empty output-dir fallback.
+
+---
+
+## 📦 Packaging
+
+Build a standalone PyInstaller bundle:
+
+```bash
+source .venv/bin/activate
 ./scripts/build.sh
 ```
-The standalone bundle is created under `dist/OmniToolStudio/`.
-# OmniTool-Studio
-# OmniTool-Studio
-# OmniTool-Studio
+
+Output: `dist/OmniToolStudio/` — a self-contained folder you can zip and distribute.
+
+---
+
+## 🧰 Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| GUI Framework | PySide6 (Qt 6) |
+| Audio / Video | FFmpeg · FFprobe · pydub · sounddevice · Mutagen |
+| Image Processing | Pillow · OpenCV (headless) |
+| PDF | PyMuPDF · pypdf · pdf2image · pytesseract |
+| Archives | py7zr · Python `zipfile` · `tarfile` |
+| Storage | SQLite (via Python stdlib) |
+| Packaging | PyInstaller |
+| Quality | pytest · pytest-qt · ruff |
+
+---
+
+## 🔐 Privacy & Safety
+
+- **Zero network calls** — works fully offline, always
+- **Zip-slip protection** — archive extraction is sandboxed with `Path.is_relative_to()`
+- **Never auto-deletes** — the duplicate finder and all destructive tools require explicit user action
+- **No data collection** — no telemetry, no analytics, no accounts
+- **Output safety** — configurable conflict policies: auto-rename, skip, or overwrite
+
+---
+
+## 📄 License
+
+MIT © [Cyrus Hackman](https://github.com/Cyrus-Hackman)
+
+---
+
+<div align="center">
+
+Made with ❤️ for the Linux desktop &nbsp;·&nbsp; Built on Zorin OS
+
+**[⬆ Back to top](#omnitool-studio)**
+
+</div>
