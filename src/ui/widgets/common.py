@@ -191,6 +191,14 @@ class FilePickerRow(QWidget):
         layout.addWidget(self.edit, 1)
         layout.addWidget(btn)
 
+        # For directory pickers, add a quick "open in file manager" button.
+        if is_dir:
+            btn_open = QPushButton("📂")
+            btn_open.setFixedWidth(36)
+            btn_open.setToolTip("Open this folder in the file manager")
+            btn_open.clicked.connect(self.open_in_file_manager)
+            layout.addWidget(btn_open)
+
     def path(self) -> str:
         return self.edit.text().strip()
 
