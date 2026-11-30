@@ -1,6 +1,5 @@
 """Video processing engine built on FFmpeg, FFprobe, and OpenCV."""
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 

@@ -9,7 +9,7 @@ import pytest
 
 from src.core.deps import run_all_checks
 from src.core.ffmpeg_runner import probe_media
-from src.core.file_safety import resolve_safe_output, validate_input_file
+from src.core.file_safety import FileSafetyError, resolve_safe_output, validate_input_file
 from src.tools.audio import engine as audio_engine
 from src.tools.files import archive_engine
 from src.tools.image import engine as img_engine
@@ -66,7 +66,10 @@ def test_file_safety_never_overwrites_source(tmp_path: Path):
     src.write_text("hello")
     out = resolve_safe_output(src, tmp_path, "file.txt", policy="overwrite")
     assert out.resolve() != src.resolve()
-    with pytest.raises(Exception):
+    # None input_path must be accepted safely (e.g., audio recorder / new archive)
+    out_none = resolve_safe_output(None, tmp_path, "rec.wav")
+    assert out_none.name == "rec.wav"
+    with pytest.raises(FileSafetyError):
         validate_input_file(tmp_path)  # directory rejected when file expected
 
 
@@ -249,3 +252,50 @@ def test_mainwindow_instantiates(qtbot):
     win.navigate_to("settings")
     win.navigate_to("dashboard")
     assert win.windowTitle().startswith("OmniTool Studio")
+
+
+def test_exif_transpose_does_not_keep_stale_orientation(tmp_path: Path):
+    src = tmp_path / "orient6.jpg"
+    im = Image.new("RGB", (40, 20), "red")
+    exif = im.getexif()
+    exif[274] = 6  # Rotate 90 CW
+    im.save(src, format="JPEG", exif=exif.tobytes())
+
+    out = tmp_path / "fixed.jpg"
+    img_engine.process_image(str(src), str(out), strip_exif=False)
+    with Image.open(out) as res:
+        assert res.size == (20, 40)
+        assert res.getexif().get(274) is None
+
+
+def test_zip_slip_sibling_prefix_blocked(tmp_path: Path):
+    import zipfile
+    evil_zip = tmp_path / "evil.zip"
+    with zipfile.ZipFile(evil_zip, "w") as zf:
+        zf.writestr("../out_evil/pwn.txt", "bad")
+    dest = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="Unsafe archive path"):
+        archive_engine.extract_archive(str(evil_zip), str(dest))
+
+
+def test_settings_thread_safety():
+    import threading
+    from src.core.settings import Settings
+
+    s = Settings()
+    errors = []
+
+    def _worker(tid: int):
+        try:
+            for i in range(10):
+                s.add_history("ThreadTest", f"in_{tid}_{i}", f"out_{tid}_{i}", "Completed", "ok")
+                _ = s.get_history(limit=5)
+        except Exception as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=_worker, args=(t,)) for t in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors

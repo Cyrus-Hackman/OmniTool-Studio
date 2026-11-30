@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 
 from src.core.constants import (
     ARCHIVE_FORMATS, AUDIO_FORMATS, IMAGE_FORMATS,
-    SUPPORTED_ARCHIVE, SUPPORTED_AUDIO, SUPPORTED_IMAGE, SUPPORTED_PDF, SUPPORTED_VIDEO,
+    SUPPORTED_AUDIO, SUPPORTED_IMAGE, SUPPORTED_PDF, SUPPORTED_VIDEO,
     VIDEO_FORMATS,
 )
 from src.core.file_safety import resolve_safe_output, validate_input_file

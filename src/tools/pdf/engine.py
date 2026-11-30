@@ -1,7 +1,7 @@
 """PDF & Document processing engine powered by PyMuPDF (fitz), pypdf, Pillow, and Tesseract OCR."""
 
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import pymupdf as fitz  # PyMuPDF
 import humanize

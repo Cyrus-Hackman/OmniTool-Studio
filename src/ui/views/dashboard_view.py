@@ -8,7 +8,7 @@ import humanize
 import psutil
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
+    QGridLayout, QHBoxLayout, QLabel, QListWidget,
     QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 

@@ -1,6 +1,5 @@
 """Image Tools UI Suite with before-and-after live preview."""
 
-from pathlib import Path
 from typing import List
 
 import humanize

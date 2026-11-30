@@ -10,9 +10,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-    QProgressBar, QPushButton, QRadioButton, QScrollArea, QSlider, QSpinBox,
-    QTabWidget, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QProgressBar, QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from src.core.constants import AUDIO_BITRATES, AUDIO_FORMATS, AUDIO_SAMPLE_RATES, SUPPORTED_AUDIO, SUPPORTED_VIDEO
@@ -21,7 +19,7 @@ from src.core.file_safety import check_disk_space, resolve_safe_output, validate
 from src.core.queue_manager import ProcessingQueue
 from src.core.settings import Settings
 from src.tools.audio import engine as audio_engine
-from src.ui.widgets.common import Card, DropZone, FilePickerRow, SectionHeader
+from src.ui.widgets.common import DropZone, FilePickerRow, SectionHeader
 from src.ui.widgets.toast import ToastBus
 
 

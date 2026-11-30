@@ -1,6 +1,5 @@
 """Extra Utilities UI Suite: File Renamer, Duplicate Finder, Splitter/Joiner, Checksums, Metadata, Folder Analyzer, QR, Text & Color Picker."""
 
-import re
 import threading
 from pathlib import Path
 from typing import List
@@ -9,9 +8,9 @@ import humanize
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QColorDialog, QComboBox, QFileDialog, QFormLayout, QGroupBox,
+    QCheckBox, QColorDialog, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QMessageBox,
-    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
+    QPlainTextEdit, QProgressBar, QPushButton, QSpinBox,
     QTabWidget, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 from send2trash import send2trash

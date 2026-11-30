@@ -5,9 +5,9 @@ from datetime import datetime
 from pathlib import Path
 
 import humanize
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QCheckBox, QFileDialog, QHBoxLayout, QHeaderView, QLineEdit,
     QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 from send2trash import send2trash
