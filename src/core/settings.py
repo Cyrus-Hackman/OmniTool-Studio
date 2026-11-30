@@ -1,8 +1,9 @@
 """Application settings backed by SQLite."""
 
-import sqlite3
 import json
 import os
+import sqlite3
+import threading
 from pathlib import Path
 from platformdirs import user_data_dir
 from src.core.constants import APP_ID
@@ -10,14 +11,19 @@ from src.core.constants import APP_ID
 
 class Settings:
     _instance = None
+    _init_lock = threading.Lock()
 
     def __new__(cls):
         if cls._instance is None:
-            cls._instance = super().__new__(cls)
-            cls._instance._init()
+            with cls._init_lock:
+                if cls._instance is None:
+                    inst = super().__new__(cls)
+                    inst._init()
+                    cls._instance = inst
         return cls._instance
 
     def _init(self):
+        self._db_lock = threading.RLock()
         try:
             data_dir = Path(user_data_dir(APP_ID))
             data_dir.mkdir(parents=True, exist_ok=True)
@@ -48,39 +54,42 @@ class Settings:
         }
 
     def _create_tables(self):
-        self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS settings (
-                key   TEXT PRIMARY KEY,
-                value TEXT NOT NULL
-            )
-        """)
-        self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS history (
-                id          INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp   TEXT NOT NULL,
-                tool        TEXT NOT NULL,
-                input_path  TEXT,
-                output_path TEXT,
-                status      TEXT,
-                details     TEXT
-            )
-        """)
-        self._conn.commit()
+        with self._db_lock:
+            self._conn.execute("""
+                CREATE TABLE IF NOT EXISTS settings (
+                    key   TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+            """)
+            self._conn.execute("""
+                CREATE TABLE IF NOT EXISTS history (
+                    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp   TEXT NOT NULL,
+                    tool        TEXT NOT NULL,
+                    input_path  TEXT,
+                    output_path TEXT,
+                    status      TEXT,
+                    details     TEXT
+                )
+            """)
+            self._conn.commit()
 
     def get(self, key: str, default=None):
-        row = self._conn.execute(
-            "SELECT value FROM settings WHERE key=?", (key,)
-        ).fetchone()
+        with self._db_lock:
+            row = self._conn.execute(
+                "SELECT value FROM settings WHERE key=?", (key,)
+            ).fetchone()
         if row:
             return row[0]
         return self._defaults.get(key, default)
 
     def set(self, key: str, value):
-        self._conn.execute(
-            "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
-            (key, str(value))
-        )
-        self._conn.commit()
+        with self._db_lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+                (key, str(value))
+            )
+            self._conn.commit()
 
     def get_bool(self, key: str, default=False) -> bool:
         v = self.get(key)
@@ -109,30 +118,33 @@ class Settings:
     def add_history(self, tool: str, input_path: str, output_path: str,
                     status: str, details: str = ""):
         from datetime import datetime
-        self._conn.execute("""
-            INSERT INTO history (timestamp, tool, input_path, output_path, status, details)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (datetime.now().isoformat(), tool, input_path, output_path, status, details))
-        self._conn.commit()
-        # keep recent_files list updated
-        recent = self.get_json("recent_files", [])
-        entry = {"path": output_path or input_path, "tool": tool,
-                 "time": datetime.now().isoformat()}
-        recent = [r for r in recent if r.get("path") != entry["path"]]
-        recent.insert(0, entry)
-        self.set_json("recent_files", recent[:20])
+        with self._db_lock:
+            self._conn.execute("""
+                INSERT INTO history (timestamp, tool, input_path, output_path, status, details)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (datetime.now().isoformat(), tool, input_path, output_path, status, details))
+            self._conn.commit()
+            # keep recent_files list updated atomically with history insert
+            recent = self.get_json("recent_files", [])
+            entry = {"path": output_path or input_path, "tool": tool,
+                     "time": datetime.now().isoformat()}
+            recent = [r for r in recent if r.get("path") != entry["path"]]
+            recent.insert(0, entry)
+            self.set_json("recent_files", recent[:20])
 
     def get_history(self, limit=100):
-        rows = self._conn.execute("""
-            SELECT id, timestamp, tool, input_path, output_path, status, details
-            FROM history ORDER BY id DESC LIMIT ?
-        """, (limit,)).fetchall()
+        with self._db_lock:
+            rows = self._conn.execute("""
+                SELECT id, timestamp, tool, input_path, output_path, status, details
+                FROM history ORDER BY id DESC LIMIT ?
+            """, (limit,)).fetchall()
         return [{"id": r[0], "timestamp": r[1], "tool": r[2], "input": r[3],
                  "output": r[4], "status": r[5], "details": r[6]} for r in rows]
 
     def clear_history(self):
-        self._conn.execute("DELETE FROM history")
-        self._conn.commit()
+        with self._db_lock:
+            self._conn.execute("DELETE FROM history")
+            self._conn.commit()
 
     def ensure_output_dir(self) -> Path:
         p = Path(self.get("output_dir"))

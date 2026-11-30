@@ -1,20 +1,20 @@
 """Video Tools UI Suite."""
 
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List
 
 import humanize
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QMovie, QPixmap
+from PySide6.QtCore import Qt, QUrl, Slot
+from PySide6.QtGui import QMovie
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox,
+    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QRadioButton,
     QScrollArea, QSlider, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
-from src.core.constants import AUDIO_BITRATES, H264_PRESETS, SUPPORTED_VIDEO, VIDEO_FORMATS, VIDEO_RESOLUTIONS
+from src.core.constants import H264_PRESETS, SUPPORTED_VIDEO, VIDEO_FORMATS, VIDEO_RESOLUTIONS
 from src.core.ffmpeg_runner import detect_working_hw_encoders, probe_media
 from src.core.file_safety import check_disk_space, resolve_safe_output, validate_input_file
 from src.core.queue_manager import ProcessingQueue
@@ -31,11 +31,13 @@ class VideoToolsView(QWidget):
         self._queue = ProcessingQueue.instance()
         self._codecs = video_engine.available_video_codecs()
         self._hw_encoders = detect_working_hw_encoders()
+        self._pending_gif_jobs: Dict[str, Path] = {}
 
         self._player = QMediaPlayer(self)
         self._audio_out = QAudioOutput(self)
         self._player.setAudioOutput(self._audio_out)
 
+        self._queue.job_finished.connect(self._on_gif_job_finished, Qt.QueuedConnection)
         self._build_ui()
 
     def _build_ui(self):
@@ -262,6 +264,9 @@ class VideoToolsView(QWidget):
             fps = self._vc_fps.currentData()
             abr = self._vc_abr.currentText()
             fmt = "mkv" if mode == "true_lossless" and self._vc_fmt.currentText() == "webm" else self._vc_fmt.currentText()
+            if fmt == "webm" and codec in ("h264", "hevc"):
+                ToastBus.notify("WebM container does not support H.264/HEVC. Choose MP4/MKV or select AV1.", "warning")
+                return
             use_hw = self._vc_hw.isChecked() and mode != "true_lossless"
 
             out_p = resolve_safe_output(
@@ -572,17 +577,20 @@ class VideoToolsView(QWidget):
         vc = self._vconv_vc.currentText()
         ac = self._vconv_ac.currentText()
         out_dir = self._vconv_outdir.path()
+        queued = 0
         for p_str in self._vconv_files:
             try:
                 in_p = validate_input_file(p_str)
                 out_p = resolve_safe_output(in_p, out_dir, f"{in_p.stem}.{fmt}", active_outputs=self._queue.active_output_paths())
                 self._queue.enqueue(
                     f"Convert {in_p.name} → {fmt.upper()}", "Video Converter", str(in_p), str(out_p),
-                    lambda ctx, ip=str(in_p), op=str(out_p): video_engine.convert_video(ip, op, vc, ac, ctx=ctx),
+                    lambda ctx, ip=str(in_p), op=str(out_p), v=vc, a=ac: video_engine.convert_video(ip, op, v, a, ctx=ctx),
                 )
+                queued += 1
             except Exception as exc:
                 ToastBus.notify(str(exc), "error")
-        ToastBus.notify("Queued video conversion job(s).", "success")
+        if queued:
+            ToastBus.notify(f"Queued {queued} video conversion job(s).", "success")
 
     # ---- Tab 5: Video to GIF ----
     def _build_gif_tab(self) -> QWidget:
@@ -652,28 +660,21 @@ class VideoToolsView(QWidget):
             w_px, fps = self._gif_width.value(), self._gif_fps.value()
 
             def _worker(ctx):
-                res = video_engine.video_to_gif(str(in_p), str(out_p), s, e, w_px, fps, ctx)
-                return res
+                return video_engine.video_to_gif(str(in_p), str(out_p), s, e, w_px, fps, ctx)
 
             jid = self._queue.enqueue(f"Video → GIF: {in_p.name}", "Video to GIF", str(in_p), str(out_p), _worker)
-
-            # Use a one-shot lambda to avoid accumulating duplicate connections on
-            # repeated calls to _run_gif.
-            _conn: list = []
-
-            def _on_done(done_id: str, ok: bool, _msg: str):
-                if done_id == jid:
-                    if _conn:
-                        self._queue.job_finished.disconnect(_conn[0])
-                    if ok and out_p.exists():
-                        mov = QMovie(str(out_p))
-                        self._gif_preview.setMovie(mov)
-                        mov.start()
-
-            _conn.append(self._queue.job_finished.connect(_on_done))
+            self._pending_gif_jobs[jid] = out_p
             ToastBus.notify("Queued GIF creation job.", "success")
         except Exception as exc:
             ToastBus.notify(str(exc), "error")
+
+    @Slot(str, bool, str)
+    def _on_gif_job_finished(self, done_id: str, ok: bool, _msg: str):
+        out_p = self._pending_gif_jobs.pop(done_id, None)
+        if out_p and ok and out_p.exists():
+            mov = QMovie(str(out_p), parent=self._gif_preview)
+            self._gif_preview.setMovie(mov)
+            mov.start()
 
     # ---- Tab 6: Rotate / Resize / Capture ----
     def _build_transform_tab(self) -> QWidget:

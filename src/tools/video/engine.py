@@ -98,6 +98,7 @@ def compress_video(
         vf_filters.append(f"fps={target_fps:g}")
 
     if mode == "true_lossless":
+        used_hw = False
         # Genuinely mathematically lossless encoding
         if codec_family == "hevc" and "libx265" in encs:
             args.extend(["-c:v", "libx265", "-x265-params", "lossless=1", "-preset", preset])
@@ -119,6 +120,7 @@ def compress_video(
         selected_hw = None
         if use_hw and hw.get(codec_family):
             selected_hw = hw[codec_family][0]
+        used_hw = bool(selected_hw)
 
         if selected_hw:
             if "vaapi" in selected_hw:
@@ -135,6 +137,7 @@ def compress_video(
                 args.extend(["-c:v", selected_hw])
         else:
             # Software fallback / CPU encoding
+            used_hw = False
             if codec_family == "hevc" and "libx265" in encs:
                 args.extend(["-c:v", "libx265", "-crf", str(eff_crf), "-preset", eff_preset, "-tag:v", "hvc1"])
             elif codec_family == "av1":
@@ -166,7 +169,7 @@ def compress_video(
     try:
         proc.run(args, duration=info.duration, progress_cb=ctx.report if ctx else None)
     except RuntimeError as hw_err:
-        if use_hw and ("vaapi" in str(args) or "nvenc" in str(args)):
+        if used_hw:
             logger.warning("Hardware encoding failed (%s); falling back to CPU encoding.", hw_err)
             return compress_video(
                 input_path, output_path, mode, codec_family, crf, preset,
@@ -280,7 +283,7 @@ def merge_videos(
         filter_parts = []
         concat_tags = []
         has_all_audio = all(bool(i.audio_streams) for i in infos)
-        for idx, inf in enumerate(infos):
+        for idx, _inf in enumerate(infos):
             filter_parts.append(
                 f"[{idx}:v]scale={tw}:{th}:force_original_aspect_ratio=decrease,"
                 f"pad={tw}:{th}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v{idx}]"

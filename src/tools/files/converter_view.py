@@ -15,6 +15,7 @@ from src.core.constants import (
 )
 from src.core.file_safety import resolve_safe_output, validate_input_file
 from src.core.queue_manager import ProcessingQueue
+from src.core.settings import Settings
 from src.tools.audio import engine as audio_engine
 from src.tools.files import archive_engine
 from src.tools.image import engine as img_engine
@@ -90,6 +91,7 @@ class UniversalConverterView(QWidget):
         if not files:
             ToastBus.notify(f"Add at least one {cat.lower()} file.", "warning")
             return
+        queued = 0
         for p_str in files:
             try:
                 in_p = validate_input_file(p_str)
@@ -97,28 +99,30 @@ class UniversalConverterView(QWidget):
                 if cat == "Audio":
                     self._queue.enqueue(
                         f"Convert {in_p.name} → {fmt.upper()}", "File Converter (Audio)", str(in_p), str(out_p),
-                        lambda ctx, ip=str(in_p), op=str(out_p): audio_engine.convert_audio(ip, op, fmt, ctx=ctx),
+                        lambda ctx, ip=str(in_p), op=str(out_p), f=fmt: audio_engine.convert_audio(ip, op, f, ctx=ctx),
                     )
                 elif cat == "Video":
                     vc = "libvpx-vp9" if fmt == "webm" else "libx264"
                     ac = "libopus" if fmt == "webm" else "aac"
                     self._queue.enqueue(
                         f"Convert {in_p.name} → {fmt.upper()}", "File Converter (Video)", str(in_p), str(out_p),
-                        lambda ctx, ip=str(in_p), op=str(out_p): video_engine.convert_video(ip, op, vc, ac, ctx=ctx),
+                        lambda ctx, ip=str(in_p), op=str(out_p), v=vc, a=ac: video_engine.convert_video(ip, op, v, a, ctx=ctx),
                     )
                 elif cat == "Image":
                     self._queue.enqueue(
                         f"Convert {in_p.name} → {fmt.upper()}", "File Converter (Image)", str(in_p), str(out_p),
-                        lambda ctx, ip=str(in_p), op=str(out_p): img_engine.process_image(ip, op, fmt),
+                        lambda ctx, ip=str(in_p), op=str(out_p), f=fmt: img_engine.process_image(ip, op, f),
                     )
                 elif cat == "Archive":
                     self._queue.enqueue(
                         f"Repack {in_p.name} → {fmt.upper()}", "File Converter (Archive)", str(in_p), str(out_p),
-                        lambda ctx, ip=str(in_p), op=str(out_p): archive_engine.repack_archive(ip, op, fmt, ctx=ctx),
+                        lambda ctx, ip=str(in_p), op=str(out_p), f=fmt: archive_engine.repack_archive(ip, op, f, ctx=ctx),
                     )
+                queued += 1
             except Exception as exc:
                 ToastBus.notify(str(exc), "error")
-        ToastBus.notify(f"Queued {len(files)} {cat.lower()} conversion job(s).", "success")
+        if queued:
+            ToastBus.notify(f"Queued {queued} {cat.lower()} conversion job(s).", "success")
 
     def _build_doc_tab(self) -> QWidget:
         from src.tools.pdf import engine as pdf_engine
@@ -153,41 +157,44 @@ class UniversalConverterView(QWidget):
             if not doc_files:
                 ToastBus.notify("Add files first.", "warning")
                 return
-            mode = mode_cb.currentIndex()
-            out_dir_path = Path(outdir.path())
-            if mode == 0:
-                imgs = [f for f in doc_files if Path(f).suffix.lower() in SUPPORTED_IMAGE]
-                if not imgs:
-                    ToastBus.notify("Images → PDF requires image files.", "error")
-                    return
-                out_p = resolve_safe_output(imgs[0], out_dir_path, "converted_images.pdf", active_outputs=self._queue.active_output_paths())
-                self._queue.enqueue(
-                    "Images → PDF", "Document Converter", imgs[0], str(out_p),
-                    lambda ctx: pdf_engine.images_to_pdf(imgs, str(out_p)),
-                )
-            elif mode == 1:
-                pdfs = [f for f in doc_files if Path(f).suffix.lower() == ".pdf"]
-                if not pdfs:
-                    ToastBus.notify("PDF → PNG requires PDF files.", "error")
-                    return
-                for pf in pdfs:
-                    dest = out_dir_path / f"{Path(pf).stem}_pages"
+            try:
+                mode = mode_cb.currentIndex()
+                out_dir_path = Path(outdir.path()) if outdir.path() else Settings().ensure_output_dir()
+                if mode == 0:
+                    imgs = [f for f in doc_files if Path(f).suffix.lower() in SUPPORTED_IMAGE]
+                    if not imgs:
+                        ToastBus.notify("Images → PDF requires image files.", "error")
+                        return
+                    out_p = resolve_safe_output(imgs[0], out_dir_path, "converted_images.pdf", active_outputs=self._queue.active_output_paths())
                     self._queue.enqueue(
-                        f"PDF → PNG: {Path(pf).name}", "Document Converter", pf, str(dest),
-                        lambda ctx, ip=pf, dp=str(dest): pdf_engine.pdf_to_images(ip, dp),
+                        "Images → PDF", "Document Converter", imgs[0], str(out_p),
+                        lambda ctx, ims=list(imgs), op=str(out_p): pdf_engine.images_to_pdf(ims, op),
                     )
-            else:
-                pdfs = [f for f in doc_files if Path(f).suffix.lower() == ".pdf"]
-                if not pdfs:
-                    ToastBus.notify("PDF → Text requires PDF files.", "error")
-                    return
-                for pf in pdfs:
-                    out_p = resolve_safe_output(pf, out_dir_path, f"{Path(pf).stem}.txt", active_outputs=self._queue.active_output_paths())
-                    self._queue.enqueue(
-                        f"PDF → TXT: {Path(pf).name}", "Document Converter", pf, str(out_p),
-                        lambda ctx, ip=pf, op=str(out_p): pdf_engine.extract_text_to_file(ip, op),
-                    )
-            ToastBus.notify("Queued document conversion job(s).", "success")
+                elif mode == 1:
+                    pdfs = [f for f in doc_files if Path(f).suffix.lower() == ".pdf"]
+                    if not pdfs:
+                        ToastBus.notify("PDF → PNG requires PDF files.", "error")
+                        return
+                    for pf in pdfs:
+                        dest = out_dir_path / f"{Path(pf).stem}_pages"
+                        self._queue.enqueue(
+                            f"PDF → PNG: {Path(pf).name}", "Document Converter", pf, str(dest),
+                            lambda ctx, ip=pf, dp=str(dest): pdf_engine.pdf_to_images(ip, dp),
+                        )
+                else:
+                    pdfs = [f for f in doc_files if Path(f).suffix.lower() == ".pdf"]
+                    if not pdfs:
+                        ToastBus.notify("PDF → Text requires PDF files.", "error")
+                        return
+                    for pf in pdfs:
+                        out_p = resolve_safe_output(pf, out_dir_path, f"{Path(pf).stem}.txt", active_outputs=self._queue.active_output_paths())
+                        self._queue.enqueue(
+                            f"PDF → TXT: {Path(pf).name}", "Document Converter", pf, str(out_p),
+                            lambda ctx, ip=pf, op=str(out_p): pdf_engine.extract_text_to_file(ip, op),
+                        )
+                ToastBus.notify("Queued document conversion job(s).", "success")
+            except Exception as exc:
+                ToastBus.notify(str(exc), "error")
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()

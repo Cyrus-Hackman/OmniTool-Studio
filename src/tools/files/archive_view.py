@@ -2,10 +2,10 @@
 
 import subprocess
 from pathlib import Path
-from typing import List
+from typing import Dict, List
 
 import humanize
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QListWidget, QPushButton, QSlider, QTabWidget,
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from src.core.constants import ARCHIVE_FORMATS, SUPPORTED_ARCHIVE
 from src.core.file_safety import resolve_safe_output
 from src.core.queue_manager import ProcessingQueue
+from src.core.settings import Settings
 from src.tools.files import archive_engine
 from src.ui.widgets.common import DropZone, FilePickerRow, SectionHeader
 from src.ui.widgets.toast import ToastBus
@@ -26,6 +27,8 @@ class ArchiveToolsView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._queue = ProcessingQueue.instance()
+        self._pending_open_dirs: Dict[str, Path] = {}
+        self._queue.job_finished.connect(self._on_extract_job_finished, Qt.QueuedConnection)
         self._build_ui()
 
     def _build_ui(self):
@@ -230,7 +233,8 @@ class ArchiveToolsView(QWidget):
             selected = [self._ext_table.item(r, 0).text() for r in sorted(rows)]
 
         arc_p = Path(self._ext_arc_path)
-        dest = Path(self._ext_outdir.path()) / arc_p.stem
+        base_out = Path(self._ext_outdir.path()) if self._ext_outdir.path() else Settings().ensure_output_dir()
+        dest = base_out / arc_p.stem
         pwd = self._ext_pwd.text()
         open_after = self._ext_open_after.isChecked()
 
@@ -239,17 +243,17 @@ class ArchiveToolsView(QWidget):
             lambda ctx: archive_engine.extract_archive(str(arc_p), str(dest), pwd, selected, ctx),
         )
         if open_after:
-            _conn: list = []
-
-            def _on_done(done_id: str, ok: bool, _m: str):
-                if done_id == jid:
-                    if _conn:
-                        self._queue.job_finished.disconnect(_conn[0])
-                    if ok and dest.exists():
-                        subprocess.Popen(["xdg-open", str(dest)])
-
-            _conn.append(self._queue.job_finished.connect(_on_done))
+            self._pending_open_dirs[jid] = dest
         ToastBus.notify("Queued archive extraction.", "success")
+
+    @Slot(str, bool, str)
+    def _on_extract_job_finished(self, done_id: str, ok: bool, _msg: str):
+        dest = self._pending_open_dirs.pop(done_id, None)
+        if dest and ok and dest.exists():
+            try:
+                subprocess.Popen(["xdg-open", str(dest)])
+            except Exception as exc:
+                ToastBus.notify(f"Could not open folder: {exc}", "error")
 
     # ---- Tab 3: Batch Extract ----
     def _build_batch_extract_tab(self) -> QWidget:
@@ -285,7 +289,7 @@ class ArchiveToolsView(QWidget):
         if not self._bext_files:
             ToastBus.notify("Add at least one archive.", "warning")
             return
-        base_out = Path(self._bext_outdir.path())
+        base_out = Path(self._bext_outdir.path()) if self._bext_outdir.path() else Settings().ensure_output_dir()
         for p_str in self._bext_files:
             arc_p = Path(p_str)
             dest = base_out / arc_p.stem

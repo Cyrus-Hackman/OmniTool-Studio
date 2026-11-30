@@ -216,7 +216,7 @@ def analyze_folder_sizes(folder: str, top_n: int = 25) -> Dict:
     subdir_sizes: Dict[str, int] = defaultdict(int)
     largest_files: List[Tuple[int, Path]] = []
 
-    for r, dirs, files in os.walk(root_dir):
+    for r, _dirs, files in os.walk(root_dir):
         rp = Path(r)
         rel = rp.relative_to(root_dir)
         top_bucket = "(Root Files)" if not rel.parts else rel.parts[0]

@@ -1,6 +1,6 @@
 """Centralized Processing Queue View."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
     QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -18,9 +18,15 @@ class QueueView(QWidget):
         self._queue = ProcessingQueue.instance()
         self._build_ui()
 
-        self._queue.job_added.connect(lambda _: self.refresh())
-        self._queue.job_updated.connect(lambda _: self.refresh())
-        self._queue.queue_changed.connect(self.refresh)
+        # Connect to QObject @Slot methods with QueuedConnection so worker-thread signals
+        # always update QTableWidget on the GUI thread.
+        self._queue.job_added.connect(self._on_job_event, Qt.QueuedConnection)
+        self._queue.job_updated.connect(self._on_job_event, Qt.QueuedConnection)
+        self._queue.queue_changed.connect(self.refresh, Qt.QueuedConnection)
+        self.refresh()
+
+    @Slot(str)
+    def _on_job_event(self, _job_id: str):
         self.refresh()
 
     def _build_ui(self):

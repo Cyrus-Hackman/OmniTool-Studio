@@ -1,6 +1,5 @@
 """Image Tools UI Suite with before-and-after live preview."""
 
-import io
 from pathlib import Path
 from typing import List
 
@@ -9,7 +8,7 @@ from PIL import Image, ImageEnhance, ImageOps
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout,
+    QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QPushButton, QScrollArea, QSlider,
     QSpinBox, QSplitter, QTabWidget, QTextEdit, QVBoxLayout, QWidget,
 )
@@ -25,7 +24,7 @@ from src.ui.widgets.toast import ToastBus
 def _pil_to_pixmap(pil_img: Image.Image) -> QPixmap:
     rgb = pil_img.convert("RGBA")
     data = rgb.tobytes("raw", "RGBA")
-    qimg = QImage(data, rgb.width, rgb.height, QImage.Format_RGBA8888)
+    qimg = QImage(data, rgb.width, rgb.height, rgb.width * 4, QImage.Format_RGBA8888).copy()
     return QPixmap.fromImage(qimg)
 
 
@@ -239,7 +238,10 @@ class ImageToolsView(QWidget):
             self._ed_cr.setValue(info["width"])
             self._ed_cb.setValue(info["height"])
 
-            pix = QPixmap(self._src_path)
+            with Image.open(self._src_path) as raw:
+                before_img = ImageOps.exif_transpose(raw)
+                before_img.thumbnail((420, 420), Image.Resampling.LANCZOS)
+                pix = _pil_to_pixmap(before_img)
             self._lbl_before.setPixmap(pix.scaled(320, 320, Qt.KeepAspectRatio, Qt.SmoothTransformation))
             self._refresh_preview()
         except Exception as exc:
@@ -370,17 +372,20 @@ class ImageToolsView(QWidget):
         qual = self._bimg_qual.value()
         strip = self._bimg_strip.isChecked()
         out_dir = self._bimg_outdir.path()
+        queued = 0
         for p_str in self._bimg_files:
             try:
                 in_p = validate_input_file(p_str)
                 out_p = resolve_safe_output(in_p, out_dir, f"{in_p.stem}.{fmt}", active_outputs=self._queue.active_output_paths())
                 self._queue.enqueue(
                     f"Image → {fmt.upper()}: {in_p.name}", "Batch Image Converter", str(in_p), str(out_p),
-                    lambda ctx, ip=str(in_p), op=str(out_p): img_engine.process_image(ip, op, fmt, qual, strip_exif=strip),
+                    lambda ctx, ip=str(in_p), op=str(out_p), f=fmt, q=qual, s=strip: img_engine.process_image(ip, op, f, q, strip_exif=s),
                 )
+                queued += 1
             except Exception as exc:
                 ToastBus.notify(str(exc), "error")
-        ToastBus.notify(f"Queued {len(self._bimg_files)} image job(s).", "success")
+        if queued:
+            ToastBus.notify(f"Queued {queued} image job(s).", "success")
 
     # ---- Tab 3: Metadata & EXIF Inspector ----
     def _build_inspector_tab(self) -> QWidget:

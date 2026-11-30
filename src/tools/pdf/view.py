@@ -11,8 +11,9 @@ from PySide6.QtWidgets import (
 )
 
 from src.core.constants import SUPPORTED_IMAGE, SUPPORTED_PDF
-from src.core.file_safety import resolve_safe_output
+from src.core.file_safety import resolve_safe_output, validate_input_file
 from src.core.queue_manager import ProcessingQueue
+from src.core.settings import Settings
 from src.tools.pdf import engine as pdf_engine
 from src.ui.widgets.common import DropZone, FilePickerRow, SectionHeader
 from src.ui.widgets.toast import ToastBus
@@ -207,14 +208,18 @@ class PdfToolsView(QWidget):
         if not self._ps_path:
             ToastBus.notify("Load a PDF first.", "warning")
             return
-        in_p = Path(self._ps_path)
-        dest = Path(self._ps_outdir.path()) / f"{in_p.stem}_split"
-        chunk = self._ps_chunk.value()
-        self._queue.enqueue(
-            f"Split PDF: {in_p.name}", "PDF Splitter", str(in_p), str(dest),
-            lambda ctx: pdf_engine.split_pdf(str(in_p), str(dest), chunk),
-        )
-        ToastBus.notify("Queued PDF split job.", "success")
+        try:
+            in_p = validate_input_file(self._ps_path, [".pdf"])
+            base_out = Path(self._ps_outdir.path()) if self._ps_outdir.path() else Settings().ensure_output_dir()
+            dest = base_out / f"{in_p.stem}_split"
+            chunk = self._ps_chunk.value()
+            self._queue.enqueue(
+                f"Split PDF: {in_p.name}", "PDF Splitter", str(in_p), str(dest),
+                lambda ctx: pdf_engine.split_pdf(str(in_p), str(dest), chunk),
+            )
+            ToastBus.notify("Queued PDF split job.", "success")
+        except Exception as exc:
+            ToastBus.notify(str(exc), "error")
 
     def _run_extract(self):
         if not self._ps_path:

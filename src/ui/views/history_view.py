@@ -71,10 +71,17 @@ class HistoryView(QWidget):
         r = self._table.currentRow()
         if r < 0 or r >= len(self._rows):
             return
-        p = Path(self._rows[r]["output"] or self._rows[r]["input"] or "")
+        raw_p = self._rows[r]["output"] or self._rows[r]["input"] or ""
+        if not raw_p:
+            ToastBus.notify("No path recorded for this entry.", "warning")
+            return
+        p = Path(raw_p)
         folder = p if p.is_dir() else p.parent
         if folder.exists():
-            subprocess.Popen(["xdg-open", str(folder)])
+            try:
+                subprocess.Popen(["xdg-open", str(folder)])
+            except Exception as exc:
+                ToastBus.notify(f"Could not open folder: {exc}", "error")
         else:
             ToastBus.notify("Folder no longer exists.", "warning")
 

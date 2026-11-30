@@ -79,7 +79,8 @@ def process_image(
     with Image.open(in_p) as raw:
         img = ImageOps.exif_transpose(raw)
         img.load()
-        exif_blob = raw.info.get("exif")
+        # Use EXIF from the transposed image so the reset Orientation tag isn't reverted
+        exif_blob = img.info.get("exif")
 
     if crop_box:
         l, t, r, b = crop_box

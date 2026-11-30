@@ -28,13 +28,17 @@ class UtilitiesView(QWidget):
 
     _dup_done = Signal(list)
     _dup_status = Signal(str)
+    _dup_failed = Signal(str)
     _folder_done = Signal(dict)
+    _folder_failed = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._dup_done.connect(self._populate_dups)
         self._dup_status.connect(lambda s: self._dup_stat_lbl.setText(s))
+        self._dup_failed.connect(self._on_dup_failed)
         self._folder_done.connect(self._populate_folder_stats)
+        self._folder_failed.connect(self._on_folder_failed)
         self._build_ui()
 
     def _build_ui(self):
@@ -181,10 +185,19 @@ class UtilitiesView(QWidget):
     def _scan_dups(self):
         folder = self._dup_dir.path()
         self._dup_stat_lbl.setText("Scanning folder sizes…")
-        threading.Thread(
-            target=lambda: self._dup_done.emit(util_engine.find_duplicate_files(folder, self._dup_status.emit)),
-            daemon=True,
-        ).start()
+
+        def _worker():
+            try:
+                res = util_engine.find_duplicate_files(folder, self._dup_status.emit)
+                self._dup_done.emit(res)
+            except Exception as exc:
+                self._dup_failed.emit(str(exc))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_dup_failed(self, err: str):
+        self._dup_stat_lbl.setText("Scan failed.")
+        ToastBus.notify(err, "error")
 
     def _populate_dups(self, groups: list):
         rows = []
@@ -267,7 +280,8 @@ class UtilitiesView(QWidget):
             ToastBus.notify("Select a file to split.", "warning")
             return
         try:
-            parts = util_engine.split_file(self._sp_file, self._sp_outdir.path(), self._sp_mb.value())
+            out_dir = self._sp_outdir.path() or str(Settings().ensure_output_dir())
+            parts = util_engine.split_file(self._sp_file, out_dir, self._sp_mb.value())
             ToastBus.notify(f"Split into {len(parts)} part(s).", "success")
         except Exception as exc:
             ToastBus.notify(str(exc), "error")
@@ -383,7 +397,19 @@ class UtilitiesView(QWidget):
     def _run_folder_scan(self):
         folder = self._fa_dir.path()
         self._fa_summary.setText("Analyzing…")
-        threading.Thread(target=lambda: self._folder_done.emit(util_engine.analyze_folder_sizes(folder)), daemon=True).start()
+
+        def _worker():
+            try:
+                res = util_engine.analyze_folder_sizes(folder)
+                self._folder_done.emit(res)
+            except Exception as exc:
+                self._folder_failed.emit(str(exc))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_folder_failed(self, err: str):
+        self._fa_summary.setText("Analysis failed.")
+        ToastBus.notify(err, "error")
 
     def _populate_folder_stats(self, res: dict):
         tot = max(1, res["total_size"])

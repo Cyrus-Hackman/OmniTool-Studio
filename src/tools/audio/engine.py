@@ -4,9 +4,9 @@ import re
 import subprocess
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 import humanize
 import mutagen
@@ -19,7 +19,7 @@ from mutagen.oggvorbis import OggVorbis
 import numpy as np
 
 from src.core.ffmpeg_runner import FFmpegProcess, probe_media
-from src.core.file_safety import managed_temp_dir, validate_input_file
+from src.core.file_safety import validate_input_file
 from src.core.logger import logger
 from src.core.queue_manager import JobContext
 
@@ -586,9 +586,16 @@ class MicrophoneRecorder:
         self._lock = threading.Lock()
         self._out_path = ""
 
-    def start(self, output_path: str, device_index: Optional[int] = None, sample_rate: int = 44100):
+    def start(self, output_path: str, device_index: Optional[int] = None, sample_rate: Optional[int] = None):
         import sounddevice as sd
         import soundfile as sf
+
+        if sample_rate is None:
+            try:
+                dev_info = sd.query_devices(device_index, kind="input")
+                sample_rate = int(dev_info.get("default_samplerate") or 44100)
+            except Exception:
+                sample_rate = 44100
 
         self._out_path = output_path
         self._sf = sf.SoundFile(output_path, mode="w", samplerate=sample_rate, channels=1, subtype="PCM_16")
@@ -596,34 +603,41 @@ class MicrophoneRecorder:
         self._start_time = time.monotonic()
 
         def _cb(indata, frames, time_info, status):
-            if self._recording and self._sf:
-                self._sf.write(indata)
-                rms = float(np.sqrt(np.mean(indata ** 2)))
-                with self._lock:
+            rms = float(np.sqrt(np.mean(indata ** 2)))
+            with self._lock:
+                if self._recording and self._sf is not None:
+                    self._sf.write(indata)
                     self._level = min(1.0, rms * 5.0)
 
-        self._stream = sd.InputStream(
-            samplerate=sample_rate,
-            device=device_index,
-            channels=1,
-            dtype="float32",
-            callback=_cb,
-        )
-        self._stream.start()
+        try:
+            self._stream = sd.InputStream(
+                samplerate=sample_rate,
+                device=device_index,
+                channels=1,
+                dtype="float32",
+                callback=_cb,
+            )
+            self._stream.start()
+        except Exception:
+            self.stop()
+            raise
 
     def stop(self) -> str:
-        self._recording = False
+        with self._lock:
+            self._recording = False
         if self._stream:
             try:
                 self._stream.stop()
                 self._stream.close()
             finally:
                 self._stream = None
-        if self._sf:
-            try:
-                self._sf.close()
-            finally:
-                self._sf = None
+        with self._lock:
+            if self._sf:
+                try:
+                    self._sf.close()
+                finally:
+                    self._sf = None
+            self._level = 0.0
         return self._out_path
 
     def elapsed(self) -> float:

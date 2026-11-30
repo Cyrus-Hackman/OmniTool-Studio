@@ -174,10 +174,29 @@ def list_archive_contents(archive_path: str, password: str = "") -> List[Archive
             elif " = " in line:
                 k, v = line.split(" = ", 1)
                 cur[k.strip()] = v.strip()
+        if cur.get("Path"):
+            entries.append(ArchiveEntry(
+                name=cur.get("Path", ""),
+                size=int(cur.get("Size", 0) or 0),
+                compressed_size=int(cur.get("Packed Size", 0) or 0),
+                is_dir=cur.get("Folder") == "+",
+            ))
     else:
         raise ValueError(f"Unsupported archive format: {p.name}")
 
     return entries
+
+
+def _extract_with_7z(p: Path, out_dir: Path, password: str = "", selected_members: Optional[List[str]] = None):
+    cmd = ["7z", "x", f"-o{out_dir}", "-y"]
+    if password:
+        cmd.append(f"-p{password}")
+    cmd.append(str(p))
+    if selected_members:
+        cmd.extend(selected_members)
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr or res.stdout)
 
 
 def extract_archive(
@@ -190,22 +209,30 @@ def extract_archive(
     p = validate_input_file(archive_path)
     out_dir = Path(dest_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir_resolved = out_dir.resolve()
     name_low = p.name.lower()
 
     if name_low.endswith(".zip"):
-        with zipfile.ZipFile(p, "r") as zf:
-            pwd = password.encode("utf-8") if password else None
-            members = selected_members if selected_members else zf.namelist()
-            total = max(1, len(members))
-            for idx, m in enumerate(members):
-                if ctx:
-                    ctx.check_cancelled()
-                    ctx.report((idx / total) * 100.0, "Extracting", "--:--")
-                # Prevent zip-slip traversal
-                target = (out_dir / m).resolve()
-                if not str(target).startswith(str(out_dir.resolve())):
-                    raise RuntimeError(f"Unsafe archive path detected: {m}")
-                zf.extract(m, path=out_dir, pwd=pwd)
+        try:
+            with zipfile.ZipFile(p, "r") as zf:
+                pwd = password.encode("utf-8") if password else None
+                members = selected_members if selected_members else zf.namelist()
+                total = max(1, len(members))
+                for idx, m in enumerate(members):
+                    if ctx:
+                        ctx.check_cancelled()
+                        ctx.report((idx / total) * 100.0, "Extracting", "--:--")
+                    # Prevent zip-slip traversal safely with Path.is_relative_to
+                    target = (out_dir / m).resolve()
+                    if target != out_dir_resolved and not target.is_relative_to(out_dir_resolved):
+                        raise RuntimeError(f"Unsafe archive path detected: {m}")
+                    zf.extract(m, path=out_dir, pwd=pwd)
+        except NotImplementedError:
+            # Python's stdlib zipfile does not support AES-encrypted ZIPs (e.g., created via 7z).
+            if shutil.which("7z"):
+                _extract_with_7z(p, out_dir, password, selected_members)
+            else:
+                raise
     elif name_low.endswith(".7z"):
         with py7zr.SevenZipFile(p, "r", password=password or None) as sz:
             if selected_members:
@@ -217,19 +244,11 @@ def extract_archive(
             members = [tf.getmember(m) for m in selected_members] if selected_members else tf.getmembers()
             for m in members:
                 target = (out_dir / m.name).resolve()
-                if not str(target).startswith(str(out_dir.resolve())):
+                if target != out_dir_resolved and not target.is_relative_to(out_dir_resolved):
                     raise RuntimeError(f"Unsafe archive path detected: {m.name}")
             tf.extractall(path=out_dir, members=members)
     elif shutil.which("7z"):
-        cmd = ["7z", "x", f"-o{out_dir}", "-y"]
-        if password:
-            cmd.append(f"-p{password}")
-        cmd.append(str(p))
-        if selected_members:
-            cmd.extend(selected_members)
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode != 0:
-            raise RuntimeError(res.stderr or res.stdout)
+        _extract_with_7z(p, out_dir, password, selected_members)
     else:
         raise ValueError(f"Unsupported archive format: {p.name}")
 
@@ -249,4 +268,6 @@ def repack_archive(
     with managed_temp_dir("repack_") as tmp:
         extract_archive(input_archive, str(tmp), password=password, ctx=ctx)
         items = [str(p) for p in tmp.iterdir()]
+        if not items:
+            raise ValueError("Source archive is empty.")
         return compress_archive(items, output_archive, fmt=target_fmt, password=password, ctx=ctx)

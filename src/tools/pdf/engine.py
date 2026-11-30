@@ -5,7 +5,7 @@ from typing import Dict, List, Optional, Tuple
 
 import pymupdf as fitz  # PyMuPDF
 import humanize
-from PIL import Image
+from PIL import Image, ImageOps
 from pypdf import PdfReader, PdfWriter
 
 from src.core.file_safety import validate_input_file
@@ -66,8 +66,10 @@ def merge_pdfs(input_paths: List[str], output_path: str) -> str:
         for p in input_paths:
             validate_input_file(p, [".pdf"])
             src = fitz.open(p)
-            out_doc.insert_pdf(src)
-            src.close()
+            try:
+                out_doc.insert_pdf(src)
+            finally:
+                src.close()
         out_doc.save(output_path, garbage=3, deflate=True)
     finally:
         out_doc.close()
@@ -172,16 +174,21 @@ def images_to_pdf(image_paths: List[str], output_path: str) -> str:
     if not image_paths:
         raise ValueError("Select at least one image.")
     pil_imgs = []
-    for p in image_paths:
-        validate_input_file(p)
-        im = Image.open(p)
-        if im.mode in ("RGBA", "LA", "P"):
-            im = im.convert("RGB")
-        pil_imgs.append(im)
-    first, rest = pil_imgs[0], pil_imgs[1:]
-    first.save(output_path, "PDF", resolution=100.0, save_all=True, append_images=rest)
-    for im in pil_imgs:
-        im.close()
+    try:
+        for p in image_paths:
+            validate_input_file(p)
+            with Image.open(p) as raw:
+                im = ImageOps.exif_transpose(raw)
+                if im.mode in ("RGBA", "LA", "P"):
+                    im = im.convert("RGB")
+                else:
+                    im = im.copy()
+                pil_imgs.append(im)
+        first, rest = pil_imgs[0], pil_imgs[1:]
+        first.save(output_path, "PDF", resolution=100.0, save_all=True, append_images=rest)
+    finally:
+        for im in pil_imgs:
+            im.close()
     return f"Created PDF ({len(image_paths)} pages) -> {Path(output_path).name}"
 
 
