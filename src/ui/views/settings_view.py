@@ -111,7 +111,15 @@ class SettingsView(QWidget):
 
         save_row = QHBoxLayout()
         b_log = QPushButton("Open Application Log File")
-        b_log.clicked.connect(lambda: subprocess.Popen(["xdg-open", str(get_log_file_path())]))
+
+        def _open_log():
+            try:
+                subprocess.Popen(["xdg-open", str(get_log_file_path())])
+            except Exception as exc:
+                from src.ui.widgets.toast import ToastBus
+                ToastBus.notify(f"Could not open log file: {exc}", "error")
+
+        b_log.clicked.connect(_open_log)
         save_row.addWidget(b_log)
         save_row.addStretch()
         b_save = QPushButton("Save Settings")

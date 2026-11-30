@@ -68,7 +68,7 @@ class FileManagerView(QWidget):
         b_open = QPushButton("Open in System App")
         b_open.clicked.connect(self._open_selected)
         b_term = QPushButton("Open Folder in File Explorer")
-        b_term.clicked.connect(lambda: subprocess.Popen(["xdg-open", str(self._current_dir)]))
+        b_term.clicked.connect(lambda: self._xdg_open(str(self._current_dir)))
         b_route = QPushButton("Open in OmniTool Module")
         b_route.setObjectName("PrimaryBtn")
         b_route.clicked.connect(self._route_selected)
@@ -130,18 +130,25 @@ class FileManagerView(QWidget):
             return None
         return self._entries[r]
 
+    def _xdg_open(self, path: str):
+        """Launch xdg-open with error reporting instead of silently failing."""
+        try:
+            subprocess.Popen(["xdg-open", path])
+        except Exception as exc:
+            ToastBus.notify(f"Could not open: {exc}", "error")
+
     def _on_double_click(self, row: int, _col: int):
         if 0 <= row < len(self._entries):
             p = self._entries[row]
             if p.is_dir():
                 self._navigate(p)
             else:
-                subprocess.Popen(["xdg-open", str(p)])
+                self._xdg_open(str(p))
 
     def _open_selected(self):
         p = self._selected_path()
         if p:
-            subprocess.Popen(["xdg-open", str(p)])
+            self._xdg_open(str(p))
 
     def _route_selected(self):
         p = self._selected_path()
