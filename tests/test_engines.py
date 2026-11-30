@@ -1,0 +1,251 @@
+"""Automated integration tests for OmniTool Studio engines and MainWindow."""
+
+from pathlib import Path
+import subprocess
+
+import pymupdf as fitz
+from PIL import Image
+import pytest
+
+from src.core.deps import run_all_checks
+from src.core.ffmpeg_runner import probe_media
+from src.core.file_safety import resolve_safe_output, validate_input_file
+from src.tools.audio import engine as audio_engine
+from src.tools.files import archive_engine
+from src.tools.image import engine as img_engine
+from src.tools.pdf import engine as pdf_engine
+from src.tools.utils import engine as util_engine
+from src.tools.video import engine as video_engine
+
+
+@pytest.fixture
+def sample_media(tmp_path: Path):
+    """Generate real tiny audio, video, image, and PDF fixtures using FFmpeg, Pillow, and PyMuPDF."""
+    wav = tmp_path / "tone.wav"
+    subprocess.run(
+        ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=1.5", str(wav)],
+        check=True, capture_output=True,
+    )
+
+    mp4 = tmp_path / "clip.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y",
+            "-f", "lavfi", "-i", "testsrc=duration=1.5:size=320x240:rate=24",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1.5",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(mp4),
+        ],
+        check=True, capture_output=True,
+    )
+
+    img = tmp_path / "pic.png"
+    Image.new("RGB", (200, 120), color=(40, 120, 220)).save(img)
+
+    pdf = tmp_path / "doc.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "OmniTool Studio Test Document Page 1")
+    page2 = doc.new_page()
+    page2.insert_text((72, 72), "OmniTool Studio Test Document Page 2")
+    doc.save(str(pdf))
+    doc.close()
+
+    return {"wav": wav, "mp4": mp4, "img": img, "pdf": pdf, "dir": tmp_path}
+
+
+def test_dependencies_present():
+    checks = run_all_checks()
+    assert checks["ffmpeg"].available
+    assert checks["ffprobe"].available
+    assert checks["Pillow"].available
+    assert checks["PyMuPDF"].available
+
+
+def test_file_safety_never_overwrites_source(tmp_path: Path):
+    src = tmp_path / "file.txt"
+    src.write_text("hello")
+    out = resolve_safe_output(src, tmp_path, "file.txt", policy="overwrite")
+    assert out.resolve() != src.resolve()
+    with pytest.raises(Exception):
+        validate_input_file(tmp_path)  # directory rejected when file expected
+
+
+def test_audio_cut_compress_waveform(sample_media):
+    wav = sample_media["wav"]
+    d = sample_media["dir"]
+
+    peaks = audio_engine.compute_waveform_peaks(wav, num_points=40)
+    assert len(peaks) == 40
+    assert max(peaks) > 0.1
+
+    cut_out = d / "cut.mp3"
+    audio_engine.cut_audio(str(wav), str(cut_out), 0.2, 1.0, "mp3")
+    assert cut_out.exists()
+    info = probe_media(cut_out)
+    assert 0.5 < info.duration < 1.1
+
+    comp_out = d / "comp.opus"
+    audio_engine.compress_audio(str(wav), str(comp_out), "opus", "48k", channels=1)
+    assert comp_out.exists()
+
+
+def test_video_compress_cut_gif(sample_media):
+    mp4 = sample_media["mp4"]
+    d = sample_media["dir"]
+
+    comp = d / "comp.mp4"
+    video_engine.compress_video(str(mp4), str(comp), mode="visually_lossless", codec_family="h264")
+    assert comp.exists()
+    info = probe_media(comp)
+    assert info.width == 320 and info.height == 240  # never upscaled
+
+    cut = d / "vcut.mp4"
+    video_engine.cut_video(str(mp4), str(cut), 0.2, 1.0, accurate_reencode=True)
+    assert cut.exists()
+
+    gif = d / "out.gif"
+    video_engine.video_to_gif(str(mp4), str(gif), 0.0, 1.0, width=160, fps=8)
+    assert gif.exists() and gif.stat().st_size > 0
+
+
+def test_image_process_and_inspect(sample_media):
+    img = sample_media["img"]
+    d = sample_media["dir"]
+    out = d / "out.webp"
+    img_engine.process_image(
+        str(img), str(out), target_fmt="webp", quality=80,
+        resize=(100, 60), watermark_text="TEST", strip_exif=True,
+    )
+    assert out.exists()
+    meta = img_engine.inspect_image(str(out))
+    assert meta["width"] == 100 and meta["height"] == 60
+
+
+def test_archive_zip_and_7z(sample_media):
+    d = sample_media["dir"]
+    zip_p = d / "bundle.zip"
+    archive_engine.compress_archive([str(sample_media["img"])], str(zip_p), fmt="zip")
+    entries = archive_engine.list_archive_contents(str(zip_p))
+    assert any(e.name == "pic.png" for e in entries)
+
+    ext_dir = d / "unz"
+    archive_engine.extract_archive(str(zip_p), str(ext_dir))
+    assert (ext_dir / "pic.png").exists()
+
+    sz_p = d / "bundle.7z"
+    archive_engine.compress_archive([str(sample_media["img"])], str(sz_p), fmt="7z")
+    assert sz_p.exists()
+
+
+def test_pdf_operations(sample_media):
+    pdf = sample_media["pdf"]
+    d = sample_media["dir"]
+
+    txt, scanned = pdf_engine.extract_text_from_pdf(str(pdf))
+    assert "OmniTool Studio" in txt
+    assert not scanned
+
+    extracted = d / "page2.pdf"
+    pdf_engine.extract_pdf_pages(str(pdf), str(extracted), "2")
+    assert pdf_engine.inspect_pdf(str(extracted))["pages"] == 1
+
+    comp = d / "comp.pdf"
+    pdf_engine.compress_pdf(str(pdf), str(comp), "medium")
+    assert comp.exists()
+
+
+def test_utilities_checksum_duplicates_qr(sample_media):
+    d = sample_media["dir"]
+    f1 = d / "a.bin"
+    f2 = d / "b.bin"
+    f1.write_bytes(b"duplicate payload" * 100)
+    f2.write_bytes(b"duplicate payload" * 100)
+
+    hashes = util_engine.compute_all_checksums(f1)
+    assert len(hashes["SHA256"]) == 64
+
+    dups = util_engine.find_duplicate_files(str(d))
+    assert any(len(paths) == 2 for _, _, paths in dups)
+
+    qr_png = d / "qr.png"
+    util_engine.generate_qr_png("https://omnitool.local", str(qr_png))
+    assert qr_png.exists()
+
+    # Split and join
+    split_dir = d / "parts"
+    parts = util_engine.split_file(str(f1), str(split_dir), chunk_mb=1)
+    assert len(parts) == 1
+    rejoined = d / "rejoined.bin"
+    util_engine.join_split_files([str(p) for p in parts], str(rejoined))
+    assert rejoined.read_bytes() == f1.read_bytes()
+
+    # Batch rename
+    pairs = util_engine.preview_batch_rename([str(f1)], prefix="pre_", use_numbering=True)
+    assert pairs[0][1].name == "pre_a_001.bin"
+    assert util_engine.apply_batch_rename(pairs) == 1
+    assert (d / "pre_a_001.bin").exists()
+
+
+def test_audio_merge_normalize_speed_and_video_merge(sample_media):
+    wav = sample_media["wav"]
+    mp4 = sample_media["mp4"]
+    d = sample_media["dir"]
+
+    merged_a = d / "merged.mp3"
+    audio_engine.merge_audio([str(wav), str(wav)], str(merged_a), silence_sec=0.2, output_format="mp3")
+    assert merged_a.exists()
+    assert probe_media(merged_a).duration > 2.5
+
+    norm_a = d / "norm.wav"
+    audio_engine.normalize_audio(str(wav), str(norm_a), mode="peak")
+    assert norm_a.exists()
+
+    fast_a = d / "fast.wav"
+    audio_engine.change_audio_speed(str(wav), str(fast_a), speed=1.5, preserve_pitch=True)
+    assert fast_a.exists()
+    assert probe_media(fast_a).duration < 1.2
+
+    ok, _msg = video_engine.check_merge_compatibility([str(mp4), str(mp4)])
+    assert ok
+    merged_v = d / "merged.mp4"
+    video_engine.merge_videos([str(mp4), str(mp4)], str(merged_v), reencode_normalize=False)
+    assert merged_v.exists()
+    assert probe_media(merged_v).duration > 2.5
+
+
+def test_processing_queue_execution(qtbot, sample_media):
+    from src.core.queue_manager import JobStatus, ProcessingQueue
+
+    q = ProcessingQueue.instance()
+    d = sample_media["dir"]
+    out_img = d / "queued_out.jpg"
+
+    with qtbot.waitSignal(q.job_finished, timeout=10000) as blocker:
+        jid = q.enqueue(
+            "Queue Test Image", "Image Tools", str(sample_media["img"]), str(out_img),
+            lambda ctx: img_engine.process_image(str(sample_media["img"]), str(out_img), "jpg", 80),
+        )
+    done_id, success, _msg = blocker.args
+    assert done_id == jid
+    assert success is True
+    assert q.get_job(jid).status == JobStatus.COMPLETED
+    assert out_img.exists()
+
+
+def test_mainwindow_instantiates(qtbot):
+    from src.ui.main_window import MainWindow
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.navigate_to("audio")
+    win.navigate_to("video")
+    win.navigate_to("image")
+    win.navigate_to("archive")
+    win.navigate_to("converter")
+    win.navigate_to("pdf")
+    win.navigate_to("file_manager")
+    win.navigate_to("utilities")
+    win.navigate_to("queue")
+    win.navigate_to("history")
+    win.navigate_to("settings")
+    win.navigate_to("dashboard")
+    assert win.windowTitle().startswith("OmniTool Studio")

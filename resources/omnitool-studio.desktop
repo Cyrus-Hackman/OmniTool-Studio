@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=OmniTool Studio
+Comment=All-in-One Offline Media & File Utility for Linux
+Exec=/home/cyrus/Desktop/OmniTool-Studio/.venv/bin/python /home/cyrus/Desktop/OmniTool-Studio/main.py
+Icon=/home/cyrus/Desktop/OmniTool-Studio/resources/icon.svg
+Terminal=false
+Type=Application
+Categories=AudioVideo;Utility;FileTools;
+StartupWMClass=omnitool-studio
