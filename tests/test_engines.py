@@ -73,6 +73,28 @@ def test_file_safety_never_overwrites_source(tmp_path: Path):
         validate_input_file(tmp_path)  # directory rejected when file expected
 
 
+def test_resolve_safe_output_empty_string_uses_settings(tmp_path: Path, monkeypatch):
+    """Empty-string output_dir must NOT resolve to CWD — it must fall back to Settings."""
+    from src.core.settings import Settings
+    # Point the Settings singleton to tmp_path as the output_dir
+    monkeypatch.setattr(Settings(), "_defaults",
+                        {**Settings()._defaults, "output_dir": str(tmp_path)})
+    # Temporarily override the DB value too
+    Settings().set("output_dir", str(tmp_path))
+    try:
+        # Passing "" (what FilePickerRow returns when empty) must NOT go to CWD
+        result = resolve_safe_output(None, "", "output.mp3")
+        assert result.parent.resolve() == tmp_path.resolve(), (
+            f"Expected output in {tmp_path}, got {result.parent}"
+        )
+        # Passing None behaves the same way
+        result2 = resolve_safe_output(None, None, "output2.mp3")
+        assert result2.parent.resolve() == tmp_path.resolve()
+    finally:
+        # Restore default so other tests are unaffected
+        Settings().set("output_dir", str(Path.home() / "OmniTool-Output"))
+
+
 def test_audio_cut_compress_waveform(sample_media):
     wav = sample_media["wav"]
     d = sample_media["dir"]
