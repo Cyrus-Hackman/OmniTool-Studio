@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from src.core.constants import AUDIO_BITRATES, AUDIO_FORMATS
+from src.core.constants import AUDIO_BITRATES, AUDIO_FORMATS, APP_AUTHOR, APP_EMAIL, APP_GITHUB, APP_REPO, APP_VERSION
 from src.core.deps import detect_hw_acceleration, run_all_checks
 from src.core.ffmpeg_runner import detect_working_hw_encoders
 from src.core.logger import get_log_file_path
@@ -147,6 +147,66 @@ class SettingsView(QWidget):
         b_recheck.clicked.connect(self._refresh_deps)
         gd.addWidget(b_recheck)
         lay.addWidget(g_dep)
+
+        # ── About & Contact Developer ────────────────────────────────────────
+        g_about = QGroupBox("About OmniTool Studio")
+        ga = QVBoxLayout(g_about)
+        ga.setSpacing(10)
+
+        lbl_name = QLabel(f"<b>OmniTool Studio</b> &nbsp; v{APP_VERSION}")
+        lbl_name.setStyleSheet("font-size: 15px; color: #E2E8F0;")
+        ga.addWidget(lbl_name)
+
+        lbl_desc = QLabel(
+            "A professional all-in-one offline media &amp; file utility for Linux.<br/>"
+            "Built with Python 3 &amp; PySide6. 100% offline — no account, no cloud, no subscription."
+        )
+        lbl_desc.setWordWrap(True)
+        lbl_desc.setStyleSheet("color: #94A3B8;")
+        ga.addWidget(lbl_desc)
+
+        # Divider
+        div = QLabel()
+        div.setFixedHeight(1)
+        div.setStyleSheet("background: #334155; margin: 4px 0;")
+        ga.addWidget(div)
+
+        lbl_dev = QLabel("<b>Developer</b>")
+        lbl_dev.setStyleSheet("color: #CBD5E1; font-size: 12px; margin-top: 4px;")
+        ga.addWidget(lbl_dev)
+
+        def _link_row(icon: str, label: str, url: str) -> QHBoxLayout:
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            ico = QLabel(icon)
+            ico.setFixedWidth(20)
+            lbl = QLabel(f'<a href="{url}" style="color:#818cf8; text-decoration:none;">{label}</a>')
+            lbl.setOpenExternalLinks(True)
+            lbl.setTextInteractionFlags(lbl.textInteractionFlags() | lbl.textInteractionFlags().LinksAccessibleByMouse)
+            row.addWidget(ico)
+            row.addWidget(lbl)
+            row.addStretch()
+            return row
+
+        ga.addLayout(_link_row("👤", APP_AUTHOR, APP_GITHUB))
+        ga.addLayout(_link_row("📧", APP_EMAIL, f"mailto:{APP_EMAIL}"))
+        ga.addLayout(_link_row("🐙", "GitHub — OmniTool-Studio", APP_REPO))
+
+        btn_row_about = QHBoxLayout()
+        b_github = QPushButton("🐙  View on GitHub")
+        b_github.clicked.connect(lambda: subprocess.Popen(["xdg-open", APP_REPO]))
+        b_email = QPushButton("📧  Contact Developer")
+        b_email.clicked.connect(lambda: subprocess.Popen(["xdg-open", f"mailto:{APP_EMAIL}"]))
+        btn_row_about.addWidget(b_github)
+        btn_row_about.addWidget(b_email)
+        btn_row_about.addStretch()
+        ga.addLayout(btn_row_about)
+
+        lbl_copy = QLabel(f"© 2024–2026 {APP_AUTHOR}. Released under the MIT License.")
+        lbl_copy.setStyleSheet("color: #475569; font-size: 11px; margin-top: 6px;")
+        ga.addWidget(lbl_copy)
+
+        lay.addWidget(g_about)
 
         scroll.setWidget(w)
 

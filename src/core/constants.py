@@ -2,7 +2,10 @@
 
 APP_NAME = "OmniTool Studio"
 APP_VERSION = "1.0.0"
-APP_AUTHOR = "OmniTool Studio"
+APP_AUTHOR = "Cyrus Hackman"
+APP_EMAIL = "cyrusapenteng11@gmail.com"
+APP_GITHUB = "https://github.com/Cyrus-Hackman"
+APP_REPO = "https://github.com/Cyrus-Hackman/OmniTool-Studio"
 APP_ID = "omnitool-studio"
 
 SUPPORTED_AUDIO = [".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a", ".opus", ".wma", ".aiff", ".ape"]

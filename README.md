@@ -250,9 +250,37 @@ Output: `dist/OmniToolStudio/` — a self-contained folder you can zip and distr
 
 ---
 
+## 👤 Author & Contact
+
+<table>
+<tr>
+<td align="center" width="120">
+<img src="https://github.com/Cyrus-Hackman.png" width="80" height="80" style="border-radius:50%"/><br/>
+<b>Cyrus Hackman</b>
+</td>
+<td valign="top" style="padding-left: 16px;">
+
+**OmniTool Studio** is designed, built, and maintained by **Cyrus Hackman**.
+
+| | |
+|--|--|
+| 🐙 GitHub | [@Cyrus-Hackman](https://github.com/Cyrus-Hackman) |
+| 📧 Email | [cyrusapenteng11@gmail.com](mailto:cyrusapenteng11@gmail.com) |
+| 📦 Repository | [OmniTool-Studio](https://github.com/Cyrus-Hackman/OmniTool-Studio) |
+
+Found a bug? Have a feature request? Feel free to [open an issue](https://github.com/Cyrus-Hackman/OmniTool-Studio/issues) or reach out by email.
+
+</td>
+</tr>
+</table>
+
+---
+
 ## 📄 License
 
-MIT © [Cyrus Hackman](https://github.com/Cyrus-Hackman)
+MIT © 2024–2026 [Cyrus Hackman](https://github.com/Cyrus-Hackman) — [cyrusapenteng11@gmail.com](mailto:cyrusapenteng11@gmail.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies, subject to the MIT License terms.
 
 ---
 
@@ -261,5 +289,11 @@ MIT © [Cyrus Hackman](https://github.com/Cyrus-Hackman)
 Made with ❤️ for the Linux desktop &nbsp;·&nbsp; Built on Zorin OS
 
 **[⬆ Back to top](#omnitool-studio)**
+
+<br/>
+
+[![GitHub followers](https://img.shields.io/github/followers/Cyrus-Hackman?style=social)](https://github.com/Cyrus-Hackman)
+&nbsp;
+[![GitHub stars](https://img.shields.io/github/stars/Cyrus-Hackman/OmniTool-Studio?style=social)](https://github.com/Cyrus-Hackman/OmniTool-Studio/stargazers)
 
 </div>
