@@ -3,15 +3,20 @@
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+import psutil
+
 from src.core.logger import logger
+from src.core.platform_utils import get_subprocess_creationflags
 from src.core.settings import Settings
 
 
@@ -71,7 +76,13 @@ def probe_media(path: str | Path) -> MediaInfo:
         "-show_streams",
         p,
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    res = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        creationflags=get_subprocess_creationflags(),
+    )
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe failed for {p}: {res.stderr.strip() or 'Unknown error'}")
     try:
@@ -135,7 +146,10 @@ def get_available_encoders() -> set:
     try:
         res = subprocess.run(
             ["ffmpeg", "-hide_banner", "-encoders"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            creationflags=get_subprocess_creationflags(),
         )
         for line in res.stdout.splitlines():
             m = re.match(r"^\s*[VAS\.]{6}\s+(\S+)", line)
@@ -155,8 +169,22 @@ def detect_working_hw_encoders() -> Dict[str, List[str]]:
     encoders = get_available_encoders()
     result = {"h264": [], "hevc": [], "av1": []}
 
-    has_dri = any(Path("/dev/dri").glob("renderD*")) if Path("/dev/dri").exists() else False
-    has_nvidia = Path("/dev/nvidia0").exists() or Path("/dev/nvidiactl").exists()
+    if sys.platform == "win32":
+        sys32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+        has_nvidia = (sys32 / "nvcuda.dll").exists() or bool(shutil.which("nvidia-smi"))
+        has_dri = False
+        # Windows Direct3D / Media Foundation / AMF / QSV when supported
+        if "h264_amf" in encoders and (sys32 / "amfrt64.dll").exists():
+            result["h264"].append("h264_amf")
+        if "hevc_amf" in encoders and (sys32 / "amfrt64.dll").exists():
+            result["hevc"].append("hevc_amf")
+        if "h264_qsv" in encoders and (sys32 / "libmfxhw64.dll").exists():
+            result["h264"].append("h264_qsv")
+        if "hevc_qsv" in encoders and (sys32 / "libmfxhw64.dll").exists():
+            result["hevc"].append("hevc_qsv")
+    else:
+        has_dri = any(Path("/dev/dri").glob("renderD*")) if Path("/dev/dri").exists() else False
+        has_nvidia = Path("/dev/nvidia0").exists() or Path("/dev/nvidiactl").exists()
 
     if has_nvidia:
         if "h264_nvenc" in encoders:
@@ -222,6 +250,7 @@ class FFmpegProcess:
                 stderr=subprocess.PIPE,
                 text=True,
                 bufsize=1,
+                creationflags=get_subprocess_creationflags(),
             )
 
         def _read_stderr():
