@@ -321,3 +321,20 @@ def test_settings_thread_safety():
     for t in threads:
         t.join()
     assert not errors
+
+
+def test_platform_utils_and_magic_fallback(tmp_path: Path, monkeypatch):
+    from src.core import platform_utils
+
+    uid = platform_utils.current_user_id()
+    assert uid and "/" not in uid and "\\" not in uid
+    flags = platform_utils.get_subprocess_creationflags()
+    assert isinstance(flags, int)
+
+    # Simulate Windows fallback when python-magic is unavailable
+    img = tmp_path / "sample.png"
+    Image.new("RGB", (10, 10), "blue").save(img)
+    monkeypatch.setattr(util_engine, "magic", None)
+    meta = util_engine.inspect_generic_metadata(str(img))
+    assert meta["MIME Type"] == "image/png"
+    assert "10 × 10 px" in meta["Dimensions"]

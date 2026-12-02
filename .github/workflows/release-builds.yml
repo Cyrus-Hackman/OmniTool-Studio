@@ -30,18 +30,21 @@ jobs:
           .venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
           .venv\Scripts\pip.exe install -r requirements.txt
 
-      - name: Run engine & safety tests on Windows
+      - name: Install Inno Setup & FFmpeg on runner
         shell: pwsh
         run: |
-          $env:QT_QPA_PLATFORM = "offscreen"
-          .venv\Scripts\python.exe -m pytest -v tests/test_engines.py -k "not test_dependencies_present"
-
-      - name: Ensure Inno Setup is available
-        shell: pwsh
-        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+          }
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup -y --no-progress
           }
+
+      - name: Run full engine & UI test suite on Windows
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          .venv\Scripts\python.exe -m pytest -v tests/test_engines.py
 
       - name: Build Windows portable .zip & Setup.exe (with bundled FFmpeg)
         shell: pwsh
