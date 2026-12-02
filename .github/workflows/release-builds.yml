@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Windows x64 (.exe + Setup.exe)
+    name: Windows x64 (.exe)
     runs-on: windows-latest
 
     steps:
@@ -46,26 +46,22 @@ jobs:
           $env:QT_QPA_PLATFORM = "offscreen"
           .venv\Scripts\python.exe -m pytest -v tests/test_engines.py
 
-      - name: Build Windows portable .zip & Setup.exe (with bundled FFmpeg)
+      - name: Build Windows Setup.exe (with bundled FFmpeg)
         shell: pwsh
         run: |
           powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -DownloadFFmpeg -SkipSetupInstall
 
-      - name: Upload Windows build artifacts
+      - name: Upload Windows .exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: windows-x64-packages
-          path: |
-            dist/OmniToolStudio-*-Setup.exe
-            dist/OmniToolStudio-*-Windows-x64.zip
+          name: release-windows-exe
+          path: dist/OmniToolStudio-*-Setup.exe
 
-      - name: Attach Windows installers to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - name: Upload Windows portable .zip artifact
+        uses: actions/upload-artifact@v4
         with:
-          files: |
-            dist/OmniToolStudio-*-Setup.exe
-            dist/OmniToolStudio-*-Windows-x64.zip
+          name: portable-windows-zip
+          path: dist/OmniToolStudio-*-Windows-x64.zip
 
   build-linux-deb:
     name: Linux amd64 (.deb)
@@ -105,11 +101,39 @@ jobs:
       - name: Upload Linux .deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: linux-amd64-deb
+          name: release-linux-deb
           path: dist/*.deb
 
-      - name: Attach .deb to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+  publish-release:
+    name: Publish GitHub Release (.deb + .exe)
+    needs: [build-windows, build-linux-deb]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download .deb and .exe release installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "release-*"
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify release assets
+        run: ls -lh release-assets
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.deb
+          generate_release_notes: true
+          body: |
+            ## Downloads
+
+            Choose the installer for your operating system:
+
+            | Platform | Download | How to Install |
+            |---|---|---|
+            | **Linux (Zorin OS / Ubuntu / Debian amd64)** | `omnitool-studio_*.deb` | `sudo apt install ./omnitool-studio_*.deb` |
+            | **Windows 10 / 11 (64-bit)** | `OmniToolStudio-*-Setup.exe` | Double-click to run the setup wizard |
+          files: |
+            release-assets/*.deb
+            release-assets/*.exe

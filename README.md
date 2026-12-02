@@ -10,7 +10,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![PySide6](https://img.shields.io/badge/PySide6-6.x-41cd52?style=for-the-badge&logo=qt&logoColor=white)](https://doc.qt.io/qtforpython/)
 [![License](https://img.shields.io/badge/license-MIT-f59e0b?style=for-the-badge)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Linux-e11d48?style=for-the-badge&logo=linux&logoColor=white)](https://zorin.com/os/)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-e11d48?style=for-the-badge)](https://github.com/Cyrus-Hackman/OmniTool-Studio/releases)
 [![Tests](https://img.shields.io/badge/tests-15%20passing-22c55e?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
 
 <br/>
@@ -130,7 +130,14 @@ OmniTool Studio packs **12 fully functional modules** into one polished, dark-th
 
 ## 🚀 Quick Start
 
-### One-command install
+Download the latest installer from [**GitHub Releases**](https://github.com/Cyrus-Hackman/OmniTool-Studio/releases) — choose the format for your system:
+
+| Platform | Package | Install |
+|----------|---------|---------|
+| **Linux** (Zorin OS / Ubuntu / Debian `amd64`) | `.deb` | `sudo apt install ./omnitool-studio_1.0.0_amd64.deb` |
+| **Windows 10 / 11** (`x64`) | `.exe` | Download `OmniToolStudio-1.0.0-Setup.exe` and double-click to install |
+
+### Or install from source (Linux)
 
 ```bash
 bash ~/Desktop/OmniTool-Studio/install.sh
@@ -142,7 +149,7 @@ Then launch from your **Zorin OS app menu** — search `OmniTool Studio` — or 
 omnitool-studio
 ```
 
-> **Output files** are saved to `~/OmniTool-Output` by default — fully accessible from your file manager, shareable via any app. Change it any time in **Settings → Default Output**.
+> **Output files** are saved to `~/OmniTool-Output` (on Linux) or `%USERPROFILE%\OmniTool-Output` (on Windows) by default — accessible directly from your file manager. Change it any time in **Settings → Default Output**.
 
 ---
 
