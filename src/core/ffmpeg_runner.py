@@ -318,13 +318,19 @@ class FFmpegProcess:
     def pause(self):
         with self._lock:
             if self._proc and self._proc.poll() is None and not self._paused:
-                os.kill(self._proc.pid, signal.SIGSTOP)
+                if hasattr(signal, "SIGSTOP"):
+                    os.kill(self._proc.pid, signal.SIGSTOP)
+                else:
+                    psutil.Process(self._proc.pid).suspend()
                 self._paused = True
 
     def resume(self):
         with self._lock:
             if self._proc and self._proc.poll() is None and self._paused:
-                os.kill(self._proc.pid, signal.SIGCONT)
+                if hasattr(signal, "SIGCONT"):
+                    os.kill(self._proc.pid, signal.SIGCONT)
+                else:
+                    psutil.Process(self._proc.pid).resume()
                 self._paused = False
 
     def cancel(self):
@@ -333,8 +339,11 @@ class FFmpegProcess:
             if self._proc and self._proc.poll() is None:
                 if self._paused:
                     try:
-                        os.kill(self._proc.pid, signal.SIGCONT)
-                    except ProcessLookupError:
+                        if hasattr(signal, "SIGCONT"):
+                            os.kill(self._proc.pid, signal.SIGCONT)
+                        else:
+                            psutil.Process(self._proc.pid).resume()
+                    except (ProcessLookupError, psutil.NoSuchProcess):
                         pass
                     self._paused = False
                 try:
