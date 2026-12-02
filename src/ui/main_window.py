@@ -49,7 +49,10 @@ class MainWindow(QMainWindow):
         self.resize(1320, 840)
 
         base_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
-        icon_path = base_dir / "resources" / "icon.svg"
+        icon_name = "icon.ico" if sys.platform == "win32" else "icon.svg"
+        icon_path = base_dir / "resources" / icon_name
+        if not icon_path.exists():
+            icon_path = base_dir / "resources" / "icon.svg"
         if not icon_path.exists():
             icon_path = Path("/usr/share/icons/hicolor/scalable/apps/omnitool-studio.svg")
         if icon_path.exists():

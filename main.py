@@ -12,11 +12,13 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.core.constants import APP_AUTHOR, APP_NAME, APP_VERSION
 from src.core.logger import logger
+from src.core.platform_utils import prepend_bundled_bin_to_path
 from src.core.settings import Settings
 from src.ui.main_window import MainWindow
 
 
 def main():
+    prepend_bundled_bin_to_path()
     args = sys.argv[1:]
     if "--version" in args or "-v" in args:
         print(f"{APP_NAME} {APP_VERSION} by {APP_AUTHOR}")

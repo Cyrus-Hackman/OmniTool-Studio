@@ -1,6 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
+import sys
 
 block_cipher = None
+exe_icon = 'resources/icon.ico' if sys.platform == 'win32' else None
 
 a = Analysis(
     ['main.py'],
@@ -58,6 +60,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
+    icon=exe_icon,
 )
 
 coll = COLLECT(

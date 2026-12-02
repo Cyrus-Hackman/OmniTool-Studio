@@ -1,0 +1,112 @@
+name: Build Release Packages (Linux .deb & Windows .exe)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Windows x64 (.exe + Setup.exe)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Create venv & install dependencies
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
+          .venv\Scripts\pip.exe install -r requirements.txt
+
+      - name: Run engine & safety tests on Windows
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          .venv\Scripts\python.exe -m pytest -v tests/test_engines.py -k "not test_dependencies_present"
+
+      - name: Ensure Inno Setup is available
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build Windows portable .zip & Setup.exe (with bundled FFmpeg)
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -DownloadFFmpeg -SkipSetupInstall
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-packages
+          path: |
+            dist/OmniToolStudio-*-Setup.exe
+            dist/OmniToolStudio-*-Windows-x64.zip
+
+      - name: Attach Windows installers to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/OmniToolStudio-*-Setup.exe
+            dist/OmniToolStudio-*-Windows-x64.zip
+
+  build-linux-deb:
+    name: Linux amd64 (.deb)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system build & runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3 python3-venv python3-dev build-essential \
+            ffmpeg sox libsox-fmt-all p7zip-full poppler-utils qpdf \
+            tesseract-ocr libmagic1t64 libsndfile1 libportaudio2 \
+            libgl1 libegl1 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-xinerama0 libxcb-icccm4 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-xfixes0 libdbus-1-3 xdg-utils desktop-file-utils
+
+      - name: Create venv & install Python dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip setuptools wheel
+          .venv/bin/pip install -r requirements.txt
+
+      - name: Lint & run test suite
+        run: |
+          .venv/bin/ruff check src main.py tests --select B,F,E71,E72,E9
+          QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -v tests/test_engines.py
+
+      - name: Build .deb package
+        run: |
+          bash scripts/build_deb.sh
+
+      - name: Upload Linux .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-amd64-deb
+          path: dist/*.deb
+
+      - name: Attach .deb to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.deb
