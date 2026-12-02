@@ -1,6 +1,5 @@
 """Processing History View backed by SQLite."""
 
-import subprocess
 from pathlib import Path
 
 from PySide6.QtWidgets import (
@@ -8,6 +7,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from src.core.platform_utils import open_path
 from src.core.settings import Settings
 from src.ui.widgets.common import SectionHeader
 from src.ui.widgets.toast import ToastBus
@@ -79,7 +79,7 @@ class HistoryView(QWidget):
         folder = p if p.is_dir() else p.parent
         if folder.exists():
             try:
-                subprocess.Popen(["xdg-open", str(folder)])
+                open_path(folder)
             except Exception as exc:
                 ToastBus.notify(f"Could not open folder: {exc}", "error")
         else:

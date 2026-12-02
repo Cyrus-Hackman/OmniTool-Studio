@@ -1,6 +1,5 @@
 """Reusable UI widgets: Card, DropZone, FilePickerRow, SectionTitle, and Toast notifications."""
 
-import subprocess
 from pathlib import Path
 from typing import List, Optional
 
@@ -11,6 +10,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget, QFileDialog, QGraphicsOpacityEffect,
 )
 
+from src.core.platform_utils import open_path
 from src.core.settings import Settings
 
 
@@ -222,7 +222,7 @@ class FilePickerRow(QWidget):
         """Open the currently shown directory in the system file manager."""
         target = self.path() or str(Path.home())
         try:
-            subprocess.Popen(["xdg-open", target])
+            open_path(target)
         except Exception as exc:
             from src.ui.widgets.toast import ToastBus
             ToastBus.notify(f"Cannot open folder: {exc}", "error")

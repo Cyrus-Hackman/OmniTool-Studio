@@ -1,7 +1,6 @@
 """Application Settings & Dependency Diagnostics View."""
 
 import os
-import subprocess
 from pathlib import Path
 
 from PySide6.QtCore import Signal
@@ -15,6 +14,7 @@ from src.core.constants import AUDIO_BITRATES, AUDIO_FORMATS, APP_AUTHOR, APP_EM
 from src.core.deps import detect_hw_acceleration, run_all_checks
 from src.core.ffmpeg_runner import detect_working_hw_encoders
 from src.core.logger import get_log_file_path
+from src.core.platform_utils import open_path
 from src.core.settings import Settings
 from src.ui.widgets.common import FilePickerRow, SectionHeader
 from src.ui.widgets.toast import ToastBus
@@ -115,7 +115,7 @@ class SettingsView(QWidget):
 
         def _open_log():
             try:
-                subprocess.Popen(["xdg-open", str(get_log_file_path())])
+                open_path(get_log_file_path())
             except Exception as exc:
                 from src.ui.widgets.toast import ToastBus
                 ToastBus.notify(f"Could not open log file: {exc}", "error")
@@ -194,9 +194,9 @@ class SettingsView(QWidget):
 
         btn_row_about = QHBoxLayout()
         b_github = QPushButton("🐙  View on GitHub")
-        b_github.clicked.connect(lambda: subprocess.Popen(["xdg-open", APP_REPO]))
+        b_github.clicked.connect(lambda: open_path(APP_REPO))
         b_email = QPushButton("📧  Contact Developer")
-        b_email.clicked.connect(lambda: subprocess.Popen(["xdg-open", f"mailto:{APP_EMAIL}"]))
+        b_email.clicked.connect(lambda: open_path(f"mailto:{APP_EMAIL}"))
         btn_row_about.addWidget(b_github)
         btn_row_about.addWidget(b_email)
         btn_row_about.addStretch()
