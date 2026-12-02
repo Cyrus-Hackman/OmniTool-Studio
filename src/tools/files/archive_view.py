@@ -1,6 +1,5 @@
 """File Compressor & Archive Manager UI."""
 
-import subprocess
 from pathlib import Path
 from typing import Dict, List
 
@@ -14,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from src.core.constants import ARCHIVE_FORMATS, SUPPORTED_ARCHIVE
 from src.core.file_safety import resolve_safe_output
+from src.core.platform_utils import open_path
 from src.core.queue_manager import ProcessingQueue
 from src.core.settings import Settings
 from src.tools.files import archive_engine
@@ -251,7 +251,7 @@ class ArchiveToolsView(QWidget):
         dest = self._pending_open_dirs.pop(done_id, None)
         if dest and ok and dest.exists():
             try:
-                subprocess.Popen(["xdg-open", str(dest)])
+                open_path(dest)
             except Exception as exc:
                 ToastBus.notify(f"Could not open folder: {exc}", "error")
 

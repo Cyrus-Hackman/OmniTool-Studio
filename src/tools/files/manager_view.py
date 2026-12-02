@@ -1,6 +1,5 @@
 """Built-in Linux File Manager with safe Trash, native launch, and tool integration."""
 
-import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -13,6 +12,7 @@ from PySide6.QtWidgets import (
 from send2trash import send2trash
 
 from src.core.constants import SUPPORTED_ARCHIVE, SUPPORTED_AUDIO, SUPPORTED_IMAGE, SUPPORTED_PDF, SUPPORTED_VIDEO
+from src.core.platform_utils import open_path
 from src.ui.widgets.common import SectionHeader
 from src.ui.widgets.toast import ToastBus
 
@@ -131,9 +131,9 @@ class FileManagerView(QWidget):
         return self._entries[r]
 
     def _xdg_open(self, path: str):
-        """Launch xdg-open with error reporting instead of silently failing."""
+        """Open file or folder with the OS default application."""
         try:
-            subprocess.Popen(["xdg-open", path])
+            open_path(path)
         except Exception as exc:
             ToastBus.notify(f"Could not open: {exc}", "error")
 
