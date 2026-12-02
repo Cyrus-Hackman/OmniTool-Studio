@@ -13,6 +13,7 @@ import humanize
 import py7zr
 
 from src.core.file_safety import managed_temp_dir, validate_input_file
+from src.core.platform_utils import get_subprocess_creationflags
 from src.core.queue_manager import JobContext
 
 
@@ -62,7 +63,7 @@ def compress_archive(
     if fmt == "zip":
         if password and shutil.which("7z"):
             cmd = ["7z", "a", "-tzip", f"-mx={level}", f"-p{password}", output_path] + [str(p) for p in resolved]
-            res = subprocess.run(cmd, capture_output=True, text=True)
+            res = subprocess.run(cmd, capture_output=True, text=True, creationflags=get_subprocess_creationflags())
             if res.returncode != 0:
                 raise RuntimeError(res.stderr or res.stdout)
         else:
@@ -158,7 +159,7 @@ def list_archive_contents(archive_path: str, password: str = "") -> List[Archive
         if password:
             cmd.append(f"-p{password}")
         cmd.append(str(p))
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        res = subprocess.run(cmd, capture_output=True, text=True, creationflags=get_subprocess_creationflags())
         if res.returncode != 0:
             raise RuntimeError(res.stderr or "Could not list archive contents.")
         cur = {}
@@ -194,7 +195,7 @@ def _extract_with_7z(p: Path, out_dir: Path, password: str = "", selected_member
     cmd.append(str(p))
     if selected_members:
         cmd.extend(selected_members)
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, text=True, creationflags=get_subprocess_creationflags())
     if res.returncode != 0:
         raise RuntimeError(res.stderr or res.stdout)
 

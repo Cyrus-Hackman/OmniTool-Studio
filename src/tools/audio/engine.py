@@ -21,6 +21,7 @@ import numpy as np
 from src.core.ffmpeg_runner import FFmpegProcess, probe_media
 from src.core.file_safety import validate_input_file
 from src.core.logger import logger
+from src.core.platform_utils import get_subprocess_creationflags
 from src.core.queue_manager import JobContext
 
 
@@ -60,7 +61,12 @@ def compute_waveform_peaks(path: str | Path, num_points: int = 360) -> List[floa
         "-vn", "-ac", "1", "-ar", str(sample_rate),
         "-f", "s16le", "pipe:1",
     ]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        creationflags=get_subprocess_creationflags(),
+    )
     peaks: List[float] = []
     bytes_per_chunk = chunk_samples * 2  # int16
     assert proc.stdout is not None
@@ -330,6 +336,7 @@ def normalize_audio(
         det = subprocess.run(
             ["ffmpeg", "-hide_banner", "-i", input_path, "-af", "volumedetect", "-f", "null", "-"],
             capture_output=True, text=True, timeout=120,
+            creationflags=get_subprocess_creationflags(),
         )
         m = re.search(r"max_volume:\s*([-\d.]+)\s*dB", det.stderr)
         max_vol = float(m.group(1)) if m else 0.0

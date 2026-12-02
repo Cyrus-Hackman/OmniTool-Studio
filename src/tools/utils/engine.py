@@ -1,6 +1,7 @@
 """Extra Utilities Engine: batch renamer, duplicate finder, splitter/joiner, checksums, metadata inspector, folder analyzer, QR generator, text utils."""
 
 import hashlib
+import mimetypes
 import os
 from collections import defaultdict
 from datetime import datetime
@@ -8,7 +9,10 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 import humanize
-import magic
+try:
+    import magic  # type: ignore[import-untyped]
+except Exception:
+    magic = None  # Windows without libmagic falls back to mimetypes
 import qrcode
 import qrcode.image.svg
 
@@ -178,10 +182,15 @@ def inspect_generic_metadata(path: str) -> Dict:
     p = validate_input_file(path)
     st = p.stat()
     mime = "unknown"
-    try:
-        mime = magic.from_file(str(p), mime=True)
-    except Exception:
-        pass
+    if magic is not None:
+        try:
+            mime = magic.from_file(str(p), mime=True)
+        except Exception:
+            pass
+    if mime == "unknown":
+        guessed, _ = mimetypes.guess_type(str(p))
+        if guessed:
+            mime = guessed
     info = {
         "Path": str(p),
         "Name": p.name,

@@ -5,6 +5,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import Dict, List
 
+from src.core.platform_utils import get_subprocess_creationflags
+
 
 @dataclass
 class DepStatus:
@@ -22,7 +24,8 @@ def check_executable(name: str, version_flag="--version") -> DepStatus:
     try:
         result = subprocess.run(
             [path, version_flag],
-            capture_output=True, text=True, timeout=5
+            capture_output=True, text=True, timeout=5,
+            creationflags=get_subprocess_creationflags(),
         )
         ver_line = (result.stdout or result.stderr or "").split("\n")[0].strip()
         return DepStatus(name=name, available=True, version=ver_line[:80], path=path)
@@ -46,7 +49,8 @@ def detect_hw_acceleration() -> List[str]:
     try:
         result = subprocess.run(
             ["ffmpeg", "-hide_banner", "-hwaccels"],
-            capture_output=True, text=True, timeout=5
+            capture_output=True, text=True, timeout=5,
+            creationflags=get_subprocess_creationflags(),
         )
         for line in result.stdout.splitlines():
             line = line.strip()
