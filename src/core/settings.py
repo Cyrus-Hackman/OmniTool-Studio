@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 from platformdirs import user_data_dir
 from src.core.constants import APP_ID
+from src.core.platform_utils import current_user_id
 
 
 class Settings:
@@ -29,7 +30,7 @@ class Settings:
             data_dir = Path(user_data_dir(APP_ID))
             data_dir.mkdir(parents=True, exist_ok=True)
         except OSError:
-            data_dir = Path("/tmp/omnitool-studio")
+            data_dir = Path(tempfile.gettempdir()) / f"omnitool-studio-{current_user_id()}"
             data_dir.mkdir(parents=True, exist_ok=True)
         self._db_path = data_dir / "settings.db"
         self._conn = sqlite3.connect(str(self._db_path), check_same_thread=False)
@@ -37,7 +38,7 @@ class Settings:
         self._defaults = {
             "theme": "dark",
             "output_dir": str(Path.home() / "OmniTool-Output"),
-            "tmp_dir": str(Path(tempfile.gettempdir()) / f"omnitool-{os.getuid()}"),
+            "tmp_dir": str(Path(tempfile.gettempdir()) / f"omnitool-{current_user_id()}"),
             "cpu_threads": str(os.cpu_count() or 4),
             "hw_accel": "auto",
             "notifications": "true",
@@ -153,7 +154,7 @@ class Settings:
             p.mkdir(parents=True, exist_ok=True)
             return p
         except OSError:
-            fallback = Path("/tmp/omnitool-studio/output")
+            fallback = Path(tempfile.gettempdir()) / f"omnitool-studio-{current_user_id()}" / "output"
             fallback.mkdir(parents=True, exist_ok=True)
             return fallback
 
@@ -163,7 +164,7 @@ class Settings:
             p.mkdir(parents=True, exist_ok=True)
             return p
         except OSError:
-            fallback = Path(tempfile.gettempdir()) / f"omnitool-{os.getuid()}"
+            fallback = Path(tempfile.gettempdir()) / f"omnitool-{current_user_id()}"
             fallback.mkdir(parents=True, exist_ok=True)
             return fallback
 
