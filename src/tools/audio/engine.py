@@ -83,6 +83,11 @@ def compute_waveform_peaks(path: str | Path, num_points: int = 360) -> List[floa
             peak = float(np.max(np.abs(arr))) / 32768.0
             peaks.append(min(1.0, peak))
     finally:
+        if proc.stderr:
+            try:
+                proc.stderr.read()
+            except Exception:
+                pass
         proc.wait()
 
     if not peaks:
@@ -530,11 +535,11 @@ def write_audio_metadata(
         id3.save(path)
     elif ext == ".flac":
         audio = FLAC(path)
-        audio["title"] = title
-        audio["artist"] = artist
-        audio["album"] = album
-        audio["date"] = year
-        audio["genre"] = genre
+        for tag_k, val in [("title", title), ("artist", artist), ("album", album), ("date", year), ("genre", genre)]:
+            if val:
+                audio[tag_k] = val
+            else:
+                audio.pop(tag_k, None)
         if cover_data:
             pic = Picture()
             pic.type = 3
@@ -556,11 +561,11 @@ def write_audio_metadata(
         audio.save()
     elif ext == ".ogg":
         audio = OggVorbis(path)
-        audio["title"] = [title]
-        audio["artist"] = [artist]
-        audio["album"] = [album]
-        audio["date"] = [year]
-        audio["genre"] = [genre]
+        for tag_k, val in [("title", title), ("artist", artist), ("album", album), ("date", year), ("genre", genre)]:
+            if val:
+                audio[tag_k] = [val]
+            else:
+                audio.pop(tag_k, None)
         audio.save()
     else:
         raise ValueError(f"Direct metadata editing is supported for MP3, FLAC, M4A, and OGG (got {ext}).")

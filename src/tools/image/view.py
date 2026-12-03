@@ -3,7 +3,7 @@
 from typing import List
 
 import humanize
-from PIL import Image, ImageEnhance, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
@@ -34,6 +34,8 @@ class ImageToolsView(QWidget):
         super().__init__(parent)
         self._queue = ProcessingQueue.instance()
         self._src_path = ""
+        self._preview_base_img = None
+        self._src_orig_dims = (0, 0)
         self._build_ui()
 
     def _build_ui(self):
@@ -118,6 +120,7 @@ class ImageToolsView(QWidget):
         gd.addRow("Dimensions:", dim_row)
 
         self._ed_crop_en = QCheckBox("Crop (L, T, R, B)")
+        self._ed_crop_en.toggled.connect(self._refresh_preview)
         gd.addRow(self._ed_crop_en)
         cr_row = QHBoxLayout()
         self._ed_cl = QSpinBox(); self._ed_cl.setRange(0, 16000)
@@ -125,6 +128,7 @@ class ImageToolsView(QWidget):
         self._ed_cr = QSpinBox(); self._ed_cr.setRange(1, 16000); self._ed_cr.setValue(800)
         self._ed_cb = QSpinBox(); self._ed_cb.setRange(1, 16000); self._ed_cb.setValue(600)
         for sp in (self._ed_cl, self._ed_ct, self._ed_cr, self._ed_cb):
+            sp.valueChanged.connect(self._refresh_preview)
             cr_row.addWidget(sp)
         gd.addRow("Crop Box:", cr_row)
         cl.addWidget(g_dim)
