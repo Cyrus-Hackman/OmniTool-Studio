@@ -9,6 +9,7 @@ from src.core.ffmpeg_runner import (
     FFmpegProcess,
     detect_working_hw_encoders,
     get_available_encoders,
+    get_vaapi_device,
     probe_media,
 )
 from src.core.file_safety import managed_temp_dir, validate_input_file
@@ -41,6 +42,30 @@ def available_video_codecs() -> Dict[str, List[str]]:
     return families
 
 
+def _container_video_audio_args(output_path: str, crf: int = 20, preset: str = "fast") -> List[str]:
+    """Return container-compatible video/audio encoding args for general video transforms."""
+    ext = Path(output_path).suffix.lower()
+    if ext == ".webm":
+        return ["-c:v", "libvpx-vp9", "-crf", str(crf), "-b:v", "0", "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "128k"]
+    if ext == ".ogv":
+        return ["-c:v", "libtheora", "-q:v", "7", "-c:a", "libvorbis", "-q:a", "4"]
+    return ["-c:v", "libx264", "-crf", str(crf), "-preset", preset, "-pix_fmt", "yuv420p", "-c:a", "copy"]
+
+
+def _lossless_audio_codec(output_ext: str, info) -> str:
+    """Choose a lossless or container-safe audio codec for true-lossless mode."""
+    ext = output_ext.lower()
+    pa = info.primary_audio or {}
+    in_codec = (pa.get("codec_name") or "").lower()
+    if ext == ".mkv":
+        return "flac"
+    if ext in (".mp4", ".mov", ".m4v"):
+        return "copy" if in_codec in ("aac", "alac", "mp3") else "alac"
+    if ext == ".avi":
+        return "copy" if in_codec in ("pcm_s16le", "mp3") else "pcm_s16le"
+    return "copy"
+
+
 def estimate_compressed_size(
     duration: float,
     crf: int,
@@ -48,18 +73,20 @@ def estimate_compressed_size(
     orig_size: int,
     audio_kbps: int = 128,
     scale_ratio: float = 1.0,
+    orig_bitrate_bps: int = 0,
 ) -> Optional[int]:
-    """Heuristic size estimate based on duration, CRF, codec efficiency, and pixel ratio."""
+    """Heuristic size estimate based on duration, CRF, codec efficiency, scale, and source bitrate."""
     if duration <= 0 or orig_size <= 0:
         return None
-    # Rough reference: at CRF 23 H.264 1080p ~ 2500 kbps, each +/-6 CRF halves/doubles bitrate
-    base_kbps = 2400.0 * max(0.15, scale_ratio)
+    # Reference bitrate: blend 1080p baseline with actual source bitrate when known
+    src_kbps = (orig_bitrate_bps / 1000.0) if orig_bitrate_bps > 0 else (orig_size * 8.0) / (duration * 1000.0)
+    ref_kbps = min(max(450.0, src_kbps * 0.9), 3600.0) * max(0.15, scale_ratio)
     codec_mult = {"h264": 1.0, "hevc": 0.68, "av1": 0.52}.get(codec_family, 1.0)
     crf_diff = crf - 23
-    video_kbps = base_kbps * codec_mult * (2.0 ** (-crf_diff / 6.0))
-    total_kbps = max(80.0, video_kbps + audio_kbps)
+    video_kbps = ref_kbps * codec_mult * (2.0 ** (-crf_diff / 6.0))
+    total_kbps = max(64.0, video_kbps + audio_kbps)
     est = int((total_kbps * 1000 / 8.0) * duration)
-    return min(orig_size * 2, max(10_000, est))
+    return min(orig_size * 3, max(10_000, est))
 
 
 def compress_video(
@@ -79,19 +106,29 @@ def compress_video(
     in_p = validate_input_file(input_path)
     in_size = in_p.stat().st_size
     info = probe_media(in_p)
+    if not info.video_streams:
+        raise ValueError("No video stream found in the selected file.")
 
     encs = get_available_encoders()
     hw = detect_working_hw_encoders()
+    out_ext = Path(output_path).suffix.lower()
 
     args: List[str] = ["-i", str(in_p)]
     vf_filters: List[str] = []
+    scaled_even = False
 
-    # Never upscale automatically
+    # Never upscale automatically; match bounding box orientation for portrait vs landscape
     if target_res and info.width > 0 and info.height > 0:
         tw, th = target_res
+        if (info.height > info.width) != (th > tw):
+            tw, th = th, tw
         if tw < info.width or th < info.height:
             # Preserve aspect ratio & ensure even dimensions for YUV420p
-            vf_filters.append(f"scale='min({tw},iw)':'min({th},ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2")
+            vf_filters.append(
+                f"scale='min({tw},iw)':'min({th},ih)':force_original_aspect_ratio=decrease,"
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+            )
+            scaled_even = True
 
     if target_fps and target_fps > 0 and (info.fps <= 0 or target_fps < info.fps):
         vf_filters.append(f"fps={target_fps:g}")
@@ -101,12 +138,14 @@ def compress_video(
         # Genuinely mathematically lossless encoding
         if codec_family == "hevc" and "libx265" in encs:
             args.extend(["-c:v", "libx265", "-x265-params", "lossless=1", "-preset", preset])
+        elif codec_family == "av1" and "libaom-av1" in encs:
+            args.extend(["-c:v", "libaom-av1", "-lossless", "1", "-crf", "0", "-cpu-used", "4"])
         elif codec_family == "ffv1" and "ffv1" in encs:
             args.extend(["-c:v", "ffv1", "-level", "3"])
         else:
             args.extend(["-c:v", "libx264", "-crf", "0", "-preset", "veryslow" if preset == "slow" else preset])
         if info.audio_streams:
-            args.extend(["-c:a", "flac" if Path(output_path).suffix.lower() == ".mkv" else "copy"])
+            args.extend(["-c:a", _lossless_audio_codec(out_ext, info)])
     else:
         # Visually Lossless or Lossy Compression
         if mode == "visually_lossless":
@@ -121,44 +160,56 @@ def compress_video(
             selected_hw = hw[codec_family][0]
         used_hw = bool(selected_hw)
 
+        if not scaled_even:
+            vf_filters.append("scale=trunc(iw/2)*2:trunc(ih/2)*2")
+
         if selected_hw:
             if "vaapi" in selected_hw:
+                vaapi_dev = get_vaapi_device() or "/dev/dri/renderD128"
                 args = [
-                    "-vaapi_device", "/dev/dri/renderD128",
+                    "-vaapi_device", vaapi_dev,
                     "-i", str(in_p),
                 ]
                 vf_filters.append("format=nv12,hwupload")
                 args.extend(["-c:v", selected_hw, "-qp", str(eff_crf)])
             elif "nvenc" in selected_hw:
                 nv_preset = "p5"
-                args.extend(["-c:v", selected_hw, "-preset", nv_preset, "-cq", str(eff_crf)])
+                args.extend(["-c:v", selected_hw, "-preset", nv_preset, "-cq", str(eff_crf), "-pix_fmt", "yuv420p"])
+            elif "qsv" in selected_hw:
+                args.extend(["-c:v", selected_hw, "-global_quality", str(eff_crf), "-preset", "medium"])
             else:
-                args.extend(["-c:v", selected_hw])
+                args.extend(["-c:v", selected_hw, "-pix_fmt", "yuv420p"])
         else:
             # Software fallback / CPU encoding
             used_hw = False
             if codec_family == "hevc" and "libx265" in encs:
-                args.extend(["-c:v", "libx265", "-crf", str(eff_crf), "-preset", eff_preset, "-tag:v", "hvc1"])
+                args.extend([
+                    "-c:v", "libx265", "-crf", str(eff_crf), "-preset", eff_preset,
+                    "-pix_fmt", "yuv420p", "-tag:v", "hvc1",
+                ])
             elif codec_family == "av1":
                 if "libsvtav1" in encs:
-                    args.extend(["-c:v", "libsvtav1", "-crf", str(eff_crf), "-preset", "6"])
+                    args.extend(["-c:v", "libsvtav1", "-crf", str(eff_crf), "-preset", "6", "-pix_fmt", "yuv420p"])
                 elif "libaom-av1" in encs:
-                    args.extend(["-c:v", "libaom-av1", "-crf", str(eff_crf), "-b:v", "0", "-cpu-used", "4"])
+                    args.extend(["-c:v", "libaom-av1", "-crf", str(eff_crf), "-b:v", "0", "-cpu-used", "4", "-pix_fmt", "yuv420p"])
                 else:
                     raise RuntimeError("No AV1 encoder (libsvtav1 or libaom-av1) found in local FFmpeg.")
             else:
                 args.extend(["-c:v", "libx264", "-crf", str(eff_crf), "-preset", eff_preset, "-pix_fmt", "yuv420p"])
 
         if info.audio_streams:
-            if Path(output_path).suffix.lower() == ".webm":
+            if out_ext == ".webm":
                 args.extend(["-c:a", "libopus", "-b:a", audio_bitrate])
             else:
                 args.extend(["-c:a", "aac", "-b:a", audio_bitrate])
 
+    # Map primary video (excluding attached_pic cover art) and optional audio; strip subtitles/timecode data
+    args.extend(["-map", "0:V:0", "-map", "0:a?", "-sn", "-dn"])
+
     if vf_filters:
         args.extend(["-vf", ",".join(vf_filters)])
 
-    if Path(output_path).suffix.lower() in (".mp4", ".mov"):
+    if out_ext in (".mp4", ".mov", ".m4v"):
         args.extend(["-movflags", "+faststart"])
     args.append(output_path)
 
@@ -199,16 +250,23 @@ def cut_video(
 
     if accurate_reencode:
         args = [
-            "-ss", f"{start_sec:.3f}", "-to", f"{end_sec:.3f}",
+            "-ss", f"{start_sec:.3f}",
             "-i", input_path,
-            "-c:v", "libx264", "-crf", "18", "-preset", "fast", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k",
-            output_path,
+            "-t", f"{dur:.3f}",
+            "-map", "0:V:0?", "-map", "0:a?", "-sn", "-dn",
+            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         ]
+        args.extend(_container_video_audio_args(output_path, crf=18, preset="fast"))
+        if Path(output_path).suffix.lower() != ".webm":
+            # Re-encode audio cleanly on accurate cuts to avoid A/V drift
+            args = [a for a in args[:-2]] + ["-c:a", "aac", "-b:a", "192k"]
+        args.append(output_path)
     else:
         args = [
-            "-ss", f"{start_sec:.3f}", "-to", f"{end_sec:.3f}",
+            "-ss", f"{start_sec:.3f}",
             "-i", input_path,
+            "-t", f"{dur:.3f}",
+            "-map", "0:V:0?", "-map", "0:a?", "-sn", "-dn",
             "-c", "copy", "-avoid_negative_ts", "make_zero",
             output_path,
         ]
@@ -320,21 +378,25 @@ def convert_video(
 ) -> str:
     validate_input_file(input_path)
     info = probe_media(input_path)
-    args = ["-i", input_path]
+    out_ext = Path(output_path).suffix.lower()
+    args = ["-i", input_path, "-map", "0:V:0?", "-map", "0:a?", "-sn", "-dn"]
 
     if vcodec == "copy":
         args.extend(["-c:v", "copy"])
     elif vcodec == "libvpx-vp9":
-        args.extend(["-c:v", "libvpx-vp9", "-crf", str(crf), "-b:v", "0"])
+        args.extend(["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libvpx-vp9", "-crf", str(crf), "-b:v", "0", "-pix_fmt", "yuv420p"])
     else:
-        args.extend(["-c:v", vcodec, "-crf", str(crf), "-preset", "medium", "-pix_fmt", "yuv420p"])
+        args.extend(["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", vcodec, "-crf", str(crf), "-preset", "medium", "-pix_fmt", "yuv420p"])
 
     if info.audio_streams:
         if acodec == "copy":
             args.extend(["-c:a", "copy"])
         else:
-            args.extend(["-c:a", acodec, "-b:a", "192k"])
+            eff_ac = "libopus" if (out_ext == ".webm" and acodec not in ("libopus", "libvorbis")) else acodec
+            args.extend(["-c:a", eff_ac, "-b:a", "192k"])
 
+    if out_ext in (".mp4", ".mov", ".m4v"):
+        args.extend(["-movflags", "+faststart"])
     args.append(output_path)
     proc = FFmpegProcess()
     if ctx:
@@ -404,11 +466,13 @@ def rotate_flip_video(
     if not filters:
         raise ValueError("Choose at least one rotation or flip option.")
 
+    filters.append("scale=trunc(iw/2)*2:trunc(ih/2)*2")
     args = [
-        "-i", input_path, "-vf", ",".join(filters),
-        "-c:v", "libx264", "-crf", "18", "-preset", "fast",
-        "-c:a", "copy", output_path,
+        "-i", input_path, "-map", "0:V:0?", "-map", "0:a?", "-sn", "-dn",
+        "-vf", ",".join(filters),
     ]
+    args.extend(_container_video_audio_args(output_path, crf=18, preset="fast"))
+    args.append(output_path)
     proc = FFmpegProcess()
     if ctx:
         ctx.attach_process(proc)
@@ -427,17 +491,18 @@ def resize_video(
     validate_input_file(input_path)
     info = probe_media(input_path)
     if keep_aspect:
-        vf = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2"
+        vf = f"scale={width}:{height}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2"
     else:
         w_even = width - (width % 2)
         h_even = height - (height % 2)
         vf = f"scale={max(2, w_even)}:{max(2, h_even)}"
 
     args = [
-        "-i", input_path, "-vf", vf,
-        "-c:v", "libx264", "-crf", "20", "-preset", "fast",
-        "-c:a", "copy", output_path,
+        "-i", input_path, "-map", "0:V:0?", "-map", "0:a?", "-sn", "-dn",
+        "-vf", vf,
     ]
+    args.extend(_container_video_audio_args(output_path, crf=20, preset="fast"))
+    args.append(output_path)
     proc = FFmpegProcess()
     if ctx:
         ctx.attach_process(proc)
@@ -463,9 +528,8 @@ def generate_thumbnail_sheet(
     validate_input_file(input_path)
     info = probe_media(input_path)
     total_thumbs = max(1, cols * rows)
-    dur = max(1.0, info.duration)
-    interval = dur / total_thumbs
-    fps_expr = f"1/{interval:.4f}" if interval > 0 else "1"
+    dur = max(0.5, info.duration)
+    fps_expr = f"{total_thumbs}/{dur:.4f}"
     vf = f"fps={fps_expr},scale={thumb_width}:-1,tile={cols}x{rows}"
 
     proc = FFmpegProcess()
