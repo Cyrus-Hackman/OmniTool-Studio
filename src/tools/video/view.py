@@ -120,7 +120,7 @@ class VideoToolsView(QWidget):
         self._vc_crf_slider.setRange(10, 42)
         self._vc_crf_slider.setValue(23)
         self._vc_crf_lbl = QLabel("23")
-        self._vc_crf_slider.valueChanged.connect(lambda v: (self._vc_crf_lbl.setText(str(v)), self._update_vc_estimate()))
+        self._vc_crf_slider.valueChanged.connect(self._on_vc_crf_changed)
         crf_row.addWidget(self._vc_crf_slider, 1)
         crf_row.addWidget(self._vc_crf_lbl)
         form.addRow("CRF (lower = better quality):", crf_row)
@@ -128,6 +128,7 @@ class VideoToolsView(QWidget):
         self._vc_speed = QComboBox()
         self._vc_speed.addItems(H264_PRESETS)
         self._vc_speed.setCurrentText("medium")
+        self._vc_speed.currentIndexChanged.connect(self._on_vc_speed_changed)
         form.addRow("Encoder Speed:", self._vc_speed)
 
         self._vc_res = QComboBox()
@@ -216,37 +217,73 @@ class VideoToolsView(QWidget):
             )
             self._update_vc_estimate()
 
+    def _on_vc_crf_changed(self, v: int):
+        self._vc_crf_lbl.setText(str(v))
+        if self._vc_preset_tier.currentIndex() != 3:
+            self._vc_preset_tier.blockSignals(True)
+            self._vc_preset_tier.setCurrentIndex(3)  # Custom
+            self._vc_preset_tier.blockSignals(False)
+        self._update_vc_estimate()
+
+    def _on_vc_speed_changed(self, _idx: int):
+        if self._vc_preset_tier.currentIndex() != 3:
+            self._vc_preset_tier.blockSignals(True)
+            self._vc_preset_tier.setCurrentIndex(3)  # Custom
+            self._vc_preset_tier.blockSignals(False)
+
     def _apply_vc_tier(self, idx: int):
-        if idx == 0:  # Balanced
-            self._vc_crf_slider.setValue(23)
-            self._vc_speed.setCurrentText("medium")
-        elif idx == 1:  # Maximum Quality
-            self._vc_crf_slider.setValue(18)
-            self._vc_speed.setCurrentText("slow")
-        elif idx == 2:  # Smaller File
-            self._vc_crf_slider.setValue(28)
-            self._vc_speed.setCurrentText("medium")
+        self._vc_crf_slider.blockSignals(True)
+        self._vc_speed.blockSignals(True)
+        try:
+            if idx == 0:  # Balanced
+                self._vc_crf_slider.setValue(23)
+                self._vc_speed.setCurrentText("medium")
+            elif idx == 1:  # Maximum Quality
+                self._vc_crf_slider.setValue(18)
+                self._vc_speed.setCurrentText("slow")
+            elif idx == 2:  # Smaller File
+                self._vc_crf_slider.setValue(28)
+                self._vc_speed.setCurrentText("medium")
+            self._vc_crf_lbl.setText(str(self._vc_crf_slider.value()))
+        finally:
+            self._vc_crf_slider.blockSignals(False)
+            self._vc_speed.blockSignals(False)
+        self._update_vc_estimate()
 
     def _update_vc_estimate(self):
         if not self._vc_info or self._vc_mode_true.isChecked():
             return
-        crf = 17 if self._vc_mode_vis.isChecked() else self._vc_crf_slider.value()
         codec = self._vc_codec.currentData() or "h264"
+        if self._vc_mode_vis.isChecked():
+            crf = 17 if codec == "h264" else (19 if codec == "hevc" else 22)
+        else:
+            crf = self._vc_crf_slider.value()
         res = self._vc_res.currentData()
         scale_ratio = 1.0
         if res and self._vc_info.width > 0 and self._vc_info.height > 0:
             tw, th = res
+            if (self._vc_info.height > self._vc_info.width) != (th > tw):
+                tw, th = th, tw
             if tw < self._vc_info.width or th < self._vc_info.height:
-                scale_ratio = (tw * th) / (self._vc_info.width * self._vc_info.height)
+                scale_ratio = min(1.0, (tw * th) / (self._vc_info.width * self._vc_info.height))
         abr = int(self._vc_abr.currentText().rstrip("k"))
         est = video_engine.estimate_compressed_size(
-            self._vc_info.duration, crf, codec, self._vc_info.size_bytes, abr, scale_ratio
+            self._vc_info.duration, crf, codec, self._vc_info.size_bytes, abr, scale_ratio,
+            orig_bitrate_bps=self._vc_info.bit_rate,
         )
         if est:
             pct = (self._vc_info.size_bytes - est) / max(1, self._vc_info.size_bytes) * 100.0
-            self._vc_est_lbl.setText(
-                f"Estimated output size: ~{humanize.naturalsize(est, binary=True)} (~{pct:+.1f}% vs original)"
-            )
+            if est >= self._vc_info.size_bytes:
+                self._vc_est_lbl.setStyleSheet("font-weight: 600; color: #F59E0B;")
+                self._vc_est_lbl.setText(
+                    f"Estimated output size: ~{humanize.naturalsize(est, binary=True)} "
+                    f"(~{pct:+.1f}% — source is already small; raise CRF or lower resolution to shrink further)"
+                )
+            else:
+                self._vc_est_lbl.setStyleSheet("font-weight: 600; color: #4F8EF7;")
+                self._vc_est_lbl.setText(
+                    f"Estimated output size: ~{humanize.naturalsize(est, binary=True)} (~{pct:+.1f}% vs original)"
+                )
 
     def _run_vc(self):
         if not self._vc_path:
@@ -576,6 +613,12 @@ class VideoToolsView(QWidget):
         fmt = self._vconv_fmt.currentText()
         vc = self._vconv_vc.currentText()
         ac = self._vconv_ac.currentText()
+        if fmt == "webm" and vc in ("libx264", "libx265"):
+            ToastBus.notify("WebM requires VP9 (libvpx-vp9) or stream copy of VP8/VP9/AV1, not H.264/H.265.", "warning")
+            return
+        if fmt == "mp4" and vc == "libvpx-vp9" and ac == "mp3":
+            ToastBus.notify("Choose AAC audio for MP4 output.", "warning")
+            return
         out_dir = self._vconv_outdir.path()
         queued = 0
         for p_str in self._vconv_files:

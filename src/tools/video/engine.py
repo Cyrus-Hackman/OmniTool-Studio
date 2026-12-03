@@ -42,14 +42,20 @@ def available_video_codecs() -> Dict[str, List[str]]:
     return families
 
 
-def _container_video_audio_args(output_path: str, crf: int = 20, preset: str = "fast") -> List[str]:
+def _container_video_audio_args(
+    output_path: str,
+    crf: int = 20,
+    preset: str = "fast",
+    audio_codec: str = "copy",
+) -> List[str]:
     """Return container-compatible video/audio encoding args for general video transforms."""
     ext = Path(output_path).suffix.lower()
     if ext == ".webm":
         return ["-c:v", "libvpx-vp9", "-crf", str(crf), "-b:v", "0", "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "128k"]
     if ext == ".ogv":
         return ["-c:v", "libtheora", "-q:v", "7", "-c:a", "libvorbis", "-q:a", "4"]
-    return ["-c:v", "libx264", "-crf", str(crf), "-preset", preset, "-pix_fmt", "yuv420p", "-c:a", "copy"]
+    ac_args = ["-c:a", "copy"] if audio_codec == "copy" else ["-c:a", audio_codec, "-b:a", "192k"]
+    return ["-c:v", "libx264", "-crf", str(crf), "-preset", preset, "-pix_fmt", "yuv420p", *ac_args]
 
 
 def _lossless_audio_codec(output_ext: str, info) -> str:
@@ -256,10 +262,9 @@ def cut_video(
             "-map", "0:V:0?", "-map", "0:a?", "-sn", "-dn",
             "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         ]
-        args.extend(_container_video_audio_args(output_path, crf=18, preset="fast"))
-        if Path(output_path).suffix.lower() != ".webm":
-            # Re-encode audio cleanly on accurate cuts to avoid A/V drift
-            args = [a for a in args[:-2]] + ["-c:a", "aac", "-b:a", "192k"]
+        args.extend(_container_video_audio_args(output_path, crf=18, preset="fast", audio_codec="aac"))
+        if Path(output_path).suffix.lower() in (".mp4", ".mov", ".m4v"):
+            args.extend(["-movflags", "+faststart"])
         args.append(output_path)
     else:
         args = [
