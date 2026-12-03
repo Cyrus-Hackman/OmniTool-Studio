@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from typing import Dict
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QMainWindow, QPushButton,
@@ -61,10 +61,10 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._apply_theme(self._settings.get("theme", "dark"))
 
-        # Connect signals
-        ToastBus.instance().toast_requested.connect(self._show_toast)
-        self._queue.job_finished.connect(self._on_job_finished)
-        self._queue.queue_changed.connect(self._update_queue_badge)
+        # Connect signals with QueuedConnection so background worker emissions run on GUI thread
+        ToastBus.instance().toast_requested.connect(self._show_toast, Qt.QueuedConnection)
+        self._queue.job_finished.connect(self._on_job_finished, Qt.QueuedConnection)
+        self._queue.queue_changed.connect(self._update_queue_badge, Qt.QueuedConnection)
 
         start_page = self._settings.get("start_page", "dashboard")
         self.navigate_to(start_page if start_page in self._pages else "dashboard")
@@ -254,9 +254,11 @@ class MainWindow(QMainWindow):
             for picker in widget.findChildren(FilePickerRow):
                 picker.refresh_from_settings()
 
+    @Slot(str, str)
     def _show_toast(self, message: str, kind: str):
         self._toast.show_message(message, kind)
 
+    @Slot(str, bool, str)
     def _on_job_finished(self, _job_id: str, success: bool, msg: str):
         if not self._settings.get_bool("notifications", True):
             return
@@ -265,6 +267,7 @@ class MainWindow(QMainWindow):
         else:
             self._toast.show_message(f"Failed: {msg[:120]}", "error")
 
+    @Slot()
     def _update_queue_badge(self):
         st = self._queue.stats()
         active = st["running"] + st["queued"]

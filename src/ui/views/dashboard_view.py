@@ -6,7 +6,7 @@ from pathlib import Path
 
 import humanize
 import psutil
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QGridLayout, QHBoxLayout, QLabel, QListWidget,
     QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget,
@@ -28,7 +28,7 @@ class DashboardView(QWidget):
         self._settings = Settings()
         self._build_ui()
 
-        self._queue.queue_changed.connect(self.refresh)
+        self._queue.queue_changed.connect(self.refresh, Qt.QueuedConnection)
         self._timer = QTimer(self)
         self._timer.setInterval(4000)
         self._timer.timeout.connect(self._refresh_sys_stats)
