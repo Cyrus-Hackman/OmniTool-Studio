@@ -182,10 +182,15 @@ python main.py
 ```
 OmniTool-Studio/
 ├── main.py                   # Entry point
-├── install.sh                # One-shot installer
-├── resources/                # Icons & assets
+├── install.sh                # One-shot Linux desktop installer
+├── CHANGELOG.md              # Release notes & version history
+├── resources/                # SVG & Windows .ico icons
+├── scripts/
+│   ├── build_deb.sh          # Build Debian/Ubuntu/Zorin .deb package
+│   ├── build_windows.ps1     # Build Windows portable zip & Setup.exe
+│   └── omnitool-studio.iss   # Inno Setup Windows installer script
 ├── src/
-│   ├── core/                 # Settings, queue, FFmpeg runner, file safety
+│   ├── core/                 # Settings, queue, FFmpeg runner, platform utils, file safety
 │   ├── tools/
 │   │   ├── audio/            # Audio engine + view
 │   │   ├── video/            # Video engine + view
@@ -199,7 +204,7 @@ OmniTool-Studio/
 │       ├── views/            # Dashboard, Queue, History, Settings
 │       └── widgets/          # Card, DropZone, FilePickerRow, Toast
 └── tests/
-    └── test_engines.py       # 15 integration tests
+    └── test_engines.py       # 17 integration tests
 ```
 
 ---
@@ -212,23 +217,27 @@ QT_QPA_PLATFORM=offscreen pytest -v
 ```
 
 ```
-✅ 15 passed  ·  0 failed  ·  ~17s
+✅ 17 passed  ·  0 failed  ·  ~25s
 ```
 
-Covers: file safety, zip-slip prevention, audio / video / image / PDF / archive engines, processing queue, main window instantiation, EXIF orientation, concurrent Settings writes, empty output-dir fallback.
+Covers: file safety, zip-slip prevention, audio / video / image / PDF / archive engines, odd-dimension & portrait video compression, true lossless & WebM video handling, processing queue, main window instantiation, EXIF orientation, concurrent Settings writes, empty output-dir fallback, and cross-platform utils.
 
 ---
 
 ## 📦 Packaging
 
-Build a standalone PyInstaller bundle:
-
+**Linux (`.deb` installer):**
 ```bash
 source .venv/bin/activate
-./scripts/build.sh
+./scripts/build_deb.sh
 ```
+Produces `dist/omnitool-studio_1.2.0_amd64.deb`.
 
-Output: `dist/OmniToolStudio/` — a self-contained folder you can zip and distribute.
+**Windows (`Setup.exe` + portable `.zip`):**
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -DownloadFFmpeg
+```
+Produces `dist\OmniToolStudio-1.2.0-Setup.exe` and `dist\OmniToolStudio-1.2.0-Windows-x64.zip`.
 
 ---
 
