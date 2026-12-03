@@ -107,6 +107,14 @@ def probe_media(path: str | Path) -> MediaInfo:
         duration = float(fmt.get("duration") or 0.0)
     except (TypeError, ValueError):
         duration = 0.0
+    if duration <= 0.0:
+        for st in streams:
+            try:
+                sd = float(st.get("duration") or 0.0)
+                if sd > duration:
+                    duration = sd
+            except (TypeError, ValueError):
+                pass
 
     size_bytes = 0
     try:
@@ -135,6 +143,49 @@ def probe_media(path: str | Path) -> MediaInfo:
 
 
 _ENCODER_CACHE: Optional[set] = None
+_HW_ENCODER_CACHE: Optional[Dict[str, List[str]]] = None
+
+
+def get_vaapi_device() -> Optional[str]:
+    """Return the first readable/writable /dev/dri/renderD* node, if any."""
+    dri = Path("/dev/dri")
+    if not dri.exists():
+        return None
+    for node in sorted(dri.glob("renderD*")):
+        if os.access(node, os.R_OK | os.W_OK):
+            return str(node)
+    return None
+
+
+def _probe_hw_encoder(enc_name: str, vaapi_dev: Optional[str] = None) -> bool:
+    """Verify with a tiny 1-frame null encode that a candidate HW encoder actually works."""
+    if "vaapi" in enc_name:
+        if not vaapi_dev:
+            return False
+        cmd = [
+            "ffmpeg", "-hide_banner", "-v", "error",
+            "-vaapi_device", vaapi_dev,
+            "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.1",
+            "-vf", "format=nv12,hwupload",
+            "-frames:v", "1", "-c:v", enc_name, "-f", "null", "-",
+        ]
+    else:
+        cmd = [
+            "ffmpeg", "-hide_banner", "-v", "error",
+            "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.1",
+            "-frames:v", "1", "-c:v", enc_name, "-f", "null", "-",
+        ]
+    try:
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=6,
+            creationflags=get_subprocess_creationflags(),
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
 
 
 def get_available_encoders() -> set:
@@ -163,50 +214,50 @@ def get_available_encoders() -> set:
 
 def detect_working_hw_encoders() -> Dict[str, List[str]]:
     """
-    Detect hardware encoders actually usable on this machine (checks both ffmpeg support
-    and quick availability like /dev/dri for VAAPI or nvidia-smi for NVENC).
+    Detect hardware encoders actually usable on this machine by probing a tiny 1-frame encode
+    for drivers present on the system (cached for the session).
     """
+    global _HW_ENCODER_CACHE
+    if _HW_ENCODER_CACHE is not None:
+        return {k: list(v) for k, v in _HW_ENCODER_CACHE.items()}
+
     encoders = get_available_encoders()
-    result = {"h264": [], "hevc": [], "av1": []}
+    result: Dict[str, List[str]] = {"h264": [], "hevc": [], "av1": []}
+    candidates: Dict[str, List[str]] = {"h264": [], "hevc": [], "av1": []}
+    vaapi_dev: Optional[str] = None
 
     if sys.platform == "win32":
         sys32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
         has_nvidia = (sys32 / "nvcuda.dll").exists() or bool(shutil.which("nvidia-smi"))
-        has_dri = False
-        # Windows Direct3D / Media Foundation / AMF / QSV when supported
-        if "h264_amf" in encoders and (sys32 / "amfrt64.dll").exists():
-            result["h264"].append("h264_amf")
-        if "hevc_amf" in encoders and (sys32 / "amfrt64.dll").exists():
-            result["hevc"].append("hevc_amf")
-        if "h264_qsv" in encoders and (sys32 / "libmfxhw64.dll").exists():
-            result["h264"].append("h264_qsv")
-        if "hevc_qsv" in encoders and (sys32 / "libmfxhw64.dll").exists():
-            result["hevc"].append("hevc_qsv")
+        if has_nvidia:
+            candidates["h264"].append("h264_nvenc")
+            candidates["hevc"].append("hevc_nvenc")
+            candidates["av1"].append("av1_nvenc")
+        if (sys32 / "amfrt64.dll").exists():
+            candidates["h264"].append("h264_amf")
+            candidates["hevc"].append("hevc_amf")
+        if (sys32 / "libmfxhw64.dll").exists():
+            candidates["h264"].append("h264_qsv")
+            candidates["hevc"].append("hevc_qsv")
     else:
-        has_dri = any(Path("/dev/dri").glob("renderD*")) if Path("/dev/dri").exists() else False
+        vaapi_dev = get_vaapi_device()
         has_nvidia = Path("/dev/nvidia0").exists() or Path("/dev/nvidiactl").exists()
+        if has_nvidia:
+            candidates["h264"].append("h264_nvenc")
+            candidates["hevc"].append("hevc_nvenc")
+            candidates["av1"].append("av1_nvenc")
+        if vaapi_dev:
+            candidates["h264"].extend(["h264_vaapi", "h264_qsv"])
+            candidates["hevc"].extend(["hevc_vaapi", "hevc_qsv"])
+            candidates["av1"].append("av1_vaapi")
 
-    if has_nvidia:
-        if "h264_nvenc" in encoders:
-            result["h264"].append("h264_nvenc")
-        if "hevc_nvenc" in encoders:
-            result["hevc"].append("hevc_nvenc")
-        if "av1_nvenc" in encoders:
-            result["av1"].append("av1_nvenc")
+    for fam, enc_list in candidates.items():
+        for enc in enc_list:
+            if enc in encoders and _probe_hw_encoder(enc, vaapi_dev=vaapi_dev):
+                result[fam].append(enc)
 
-    if has_dri:
-        if "h264_vaapi" in encoders:
-            result["h264"].append("h264_vaapi")
-        if "hevc_vaapi" in encoders:
-            result["hevc"].append("hevc_vaapi")
-        if "av1_vaapi" in encoders:
-            result["av1"].append("av1_vaapi")
-        if "h264_qsv" in encoders:
-            result["h264"].append("h264_qsv")
-        if "hevc_qsv" in encoders:
-            result["hevc"].append("hevc_qsv")
-
-    return result
+    _HW_ENCODER_CACHE = result
+    return {k: list(v) for k, v in result.items()}
 
 
 class FFmpegProcess:

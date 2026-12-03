@@ -155,53 +155,63 @@ class ProcessingQueue(QObject):
         return job_id
 
     def pause_job(self, job_id: str):
-        job = self.get_job(job_id)
-        if not job or job.status != JobStatus.RUNNING or not job.ctx:
-            return
-        job.ctx._pause_event.clear()
-        proc = job.ctx._active_process
+        with self._lock:
+            job = next((j for j in self._jobs if j.id == job_id), None)
+            if not job or job.status != JobStatus.RUNNING or not job.ctx:
+                return
+            ctx = job.ctx
+            ctx._pause_event.clear()
+            proc = ctx._active_process
+            job.status = JobStatus.PAUSED
         if proc and hasattr(proc, "pause"):
             proc.pause()
-        job.status = JobStatus.PAUSED
         self.job_updated.emit(job_id)
         self.queue_changed.emit()
 
     def resume_job(self, job_id: str):
-        job = self.get_job(job_id)
-        if not job or job.status != JobStatus.PAUSED or not job.ctx:
-            return
-        proc = job.ctx._active_process
+        with self._lock:
+            job = next((j for j in self._jobs if j.id == job_id), None)
+            if not job or job.status != JobStatus.PAUSED or not job.ctx:
+                return
+            ctx = job.ctx
+            proc = ctx._active_process
+            job.status = JobStatus.RUNNING
         if proc and hasattr(proc, "resume"):
             proc.resume()
-        job.ctx._pause_event.set()
-        job.status = JobStatus.RUNNING
+        ctx._pause_event.set()
         self.job_updated.emit(job_id)
         self.queue_changed.emit()
 
     def cancel_job(self, job_id: str):
-        job = self.get_job(job_id)
-        if not job:
-            return
-        if job.status == JobStatus.QUEUED:
-            job.status = JobStatus.CANCELLED
+        proc = None
+        emit_queued_cancel = False
+        with self._lock:
+            job = next((j for j in self._jobs if j.id == job_id), None)
+            if not job:
+                return
+            if job.status == JobStatus.QUEUED:
+                job.status = JobStatus.CANCELLED
+                emit_queued_cancel = True
+            elif job.status in (JobStatus.RUNNING, JobStatus.PAUSED) and job.ctx:
+                job.ctx._cancel_event.set()
+                job.ctx._pause_event.set()
+                proc = job.ctx._active_process
+        if emit_queued_cancel:
             self.job_updated.emit(job_id)
             self.queue_changed.emit()
-        elif job.status in (JobStatus.RUNNING, JobStatus.PAUSED) and job.ctx:
-            job.ctx._cancel_event.set()
-            job.ctx._pause_event.set()
-            proc = job.ctx._active_process
-            if proc and hasattr(proc, "cancel"):
-                proc.cancel()
+        elif proc and hasattr(proc, "cancel"):
+            proc.cancel()
 
     def retry_job(self, job_id: str):
-        job = self.get_job(job_id)
-        if not job or job.status not in (JobStatus.FAILED, JobStatus.CANCELLED):
-            return
-        job.status = JobStatus.QUEUED
-        job.progress = 0.0
-        job.speed = "—"
-        job.eta = "--:--"
-        job.error = ""
+        with self._lock:
+            job = next((j for j in self._jobs if j.id == job_id), None)
+            if not job or job.status not in (JobStatus.FAILED, JobStatus.CANCELLED):
+                return
+            job.status = JobStatus.QUEUED
+            job.progress = 0.0
+            job.speed = "—"
+            job.eta = "--:--"
+            job.error = ""
         self.job_updated.emit(job_id)
         self.queue_changed.emit()
         self._schedule_next()
@@ -237,13 +247,15 @@ class ProcessingQueue(QObject):
         ctx = JobContext(job_id=job.id)
 
         def _on_progress(pct: float, speed: str, eta: str):
-            job.progress = max(0.0, min(100.0, pct))
-            job.speed = speed
-            job.eta = eta
+            with self._lock:
+                job.progress = max(0.0, min(100.0, pct))
+                job.speed = speed
+                job.eta = eta
             self.job_updated.emit(job.id)
 
         ctx._on_progress = _on_progress
-        job.ctx = ctx
+        with self._lock:
+            job.ctx = ctx
         self.job_updated.emit(job.id)
         self.queue_changed.emit()
 
@@ -251,24 +263,27 @@ class ProcessingQueue(QObject):
         msg = ""
         try:
             res_msg = job.worker_fn(ctx)
-            if ctx.is_cancelled():
+            with self._lock:
+                if ctx.is_cancelled():
+                    job.status = JobStatus.CANCELLED
+                    msg = "Cancelled by user"
+                else:
+                    job.status = JobStatus.COMPLETED
+                    job.progress = 100.0
+                    job.eta = "00:00"
+                    job.details = res_msg or "Done"
+                    msg = job.details
+                    success = True
+        except InterruptedError:
+            with self._lock:
                 job.status = JobStatus.CANCELLED
                 msg = "Cancelled by user"
-            else:
-                job.status = JobStatus.COMPLETED
-                job.progress = 100.0
-                job.eta = "00:00"
-                job.details = res_msg or "Done"
-                msg = job.details
-                success = True
-        except InterruptedError:
-            job.status = JobStatus.CANCELLED
-            msg = "Cancelled by user"
         except Exception as exc:
             logger.exception("Job %s (%s) failed", job.id, job.title)
-            job.status = JobStatus.FAILED
-            job.error = str(exc)
-            msg = str(exc)
+            with self._lock:
+                job.status = JobStatus.FAILED
+                job.error = str(exc)
+                msg = str(exc)
         finally:
             try:
                 Settings().add_history(
