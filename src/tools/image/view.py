@@ -167,6 +167,7 @@ class ImageToolsView(QWidget):
         gw.addRow("Text:", self._ed_wm_txt)
         self._ed_wm_pos = QComboBox()
         self._ed_wm_pos.addItems(["bottom-right", "bottom-left", "top-right", "top-left", "center"])
+        self._ed_wm_pos.currentIndexChanged.connect(self._refresh_preview)
         gw.addRow("Position:", self._ed_wm_pos)
         cl.addWidget(g_wm)
 
@@ -243,7 +244,9 @@ class ImageToolsView(QWidget):
 
             with Image.open(self._src_path) as raw:
                 before_img = ImageOps.exif_transpose(raw)
+                self._src_orig_dims = (before_img.width, before_img.height)
                 before_img.thumbnail((420, 420), Image.Resampling.LANCZOS)
+                self._preview_base_img = before_img.copy()
                 pix = _pil_to_pixmap(before_img)
             self._lbl_before.setPixmap(pix.scaled(320, 320, Qt.KeepAspectRatio, Qt.SmoothTransformation))
             self._refresh_preview()
@@ -251,30 +254,64 @@ class ImageToolsView(QWidget):
             ToastBus.notify(str(exc), "error")
 
     def _refresh_preview(self):
-        if not self._src_path:
+        if not self._src_path or self._preview_base_img is None:
             return
         try:
-            with Image.open(self._src_path) as raw:
-                img = ImageOps.exif_transpose(raw)
-                img.thumbnail((420, 420), Image.Resampling.LANCZOS)
-                rot = self._ed_rot.currentData() or 0
-                if rot:
-                    img = img.rotate(-rot, expand=True)
-                if self._ed_fh.isChecked():
-                    img = ImageOps.mirror(img)
-                if self._ed_fv.isChecked():
-                    img = ImageOps.flip(img)
-                b = self._ed_bright.value() / 100.0
-                c = self._ed_cont.value() / 100.0
-                s = self._ed_sat.value() / 100.0
-                if abs(b - 1.0) > 0.01:
-                    img = ImageEnhance.Brightness(img).enhance(b)
-                if abs(c - 1.0) > 0.01:
-                    img = ImageEnhance.Contrast(img).enhance(c)
-                if abs(s - 1.0) > 0.01:
-                    img = ImageEnhance.Color(img).enhance(s)
-                pix = _pil_to_pixmap(img)
-                self._lbl_after.setPixmap(pix.scaled(320, 320, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            img = self._preview_base_img.copy()
+            ow, oh = self._src_orig_dims
+            if self._ed_crop_en.isChecked() and ow > 0 and oh > 0:
+                sx = img.width / ow
+                sy = img.height / oh
+                l = max(0, min(int(self._ed_cl.value() * sx), img.width - 1))
+                t = max(0, min(int(self._ed_ct.value() * sy), img.height - 1))
+                r = max(l + 1, min(int(self._ed_cr.value() * sx), img.width))
+                b = max(t + 1, min(int(self._ed_cb.value() * sy), img.height))
+                img = img.crop((l, t, r, b))
+
+            rot = self._ed_rot.currentData() or 0
+            if rot:
+                img = img.rotate(-rot, expand=True)
+            if self._ed_fh.isChecked():
+                img = ImageOps.mirror(img)
+            if self._ed_fv.isChecked():
+                img = ImageOps.flip(img)
+            b = self._ed_bright.value() / 100.0
+            c = self._ed_cont.value() / 100.0
+            s = self._ed_sat.value() / 100.0
+            if abs(b - 1.0) > 0.01:
+                img = ImageEnhance.Brightness(img).enhance(b)
+            if abs(c - 1.0) > 0.01:
+                img = ImageEnhance.Contrast(img).enhance(c)
+            if abs(s - 1.0) > 0.01:
+                img = ImageEnhance.Color(img).enhance(s)
+
+            wm_txt = self._ed_wm_txt.text().strip()
+            if wm_txt:
+                base = img.convert("RGBA")
+                overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
+                draw = ImageDraw.Draw(overlay)
+                f_sz = max(12, int(min(base.width, base.height) * 0.06))
+                try:
+                    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", f_sz)
+                except Exception:
+                    font = ImageFont.load_default()
+                bbox = draw.textbbox((0, 0), wm_txt, font=font)
+                tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+                mg = max(6, f_sz // 2)
+                pos = self._ed_wm_pos.currentText()
+                xy = {
+                    "top-left": (mg, mg),
+                    "top-right": (base.width - tw - mg, mg),
+                    "bottom-left": (mg, base.height - th - mg),
+                    "bottom-right": (base.width - tw - mg, base.height - th - mg),
+                    "center": ((base.width - tw) // 2, (base.height - th) // 2),
+                }.get(pos, (base.width - tw - mg, base.height - th - mg))
+                draw.text((xy[0] + 1, xy[1] + 1), wm_txt, font=font, fill=(0, 0, 0, 90))
+                draw.text(xy, wm_txt, font=font, fill=(255, 255, 255, 180))
+                img = Image.alpha_composite(base, overlay)
+
+            pix = _pil_to_pixmap(img)
+            self._lbl_after.setPixmap(pix.scaled(320, 320, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         except Exception:
             pass
 

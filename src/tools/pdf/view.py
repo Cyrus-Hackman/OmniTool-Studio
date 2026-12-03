@@ -226,7 +226,7 @@ class PdfToolsView(QWidget):
             ToastBus.notify("Load a PDF first.", "warning")
             return
         try:
-            in_p = Path(self._ps_path)
+            in_p = validate_input_file(self._ps_path, [".pdf"])
             spec = self._pe_spec.text()
             out_p = resolve_safe_output(in_p, self._ps_outdir.path(), f"{in_p.stem}_extracted.pdf", active_outputs=self._queue.active_output_paths())
             self._queue.enqueue(
@@ -242,7 +242,7 @@ class PdfToolsView(QWidget):
             ToastBus.notify("Load a PDF first.", "warning")
             return
         try:
-            in_p = Path(self._ps_path)
+            in_p = validate_input_file(self._ps_path, [".pdf"])
             deg = self._pr_deg.currentData()
             spec = self._pr_spec.text()
             out_p = resolve_safe_output(in_p, self._ps_outdir.path(), f"{in_p.stem}_rotated.pdf", active_outputs=self._queue.active_output_paths())
