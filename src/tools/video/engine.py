@@ -564,10 +564,11 @@ def add_subtitles_to_video(
         esc_sub = str(Path(subtitle_path).resolve()).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
         args = [
             "-i", video_path,
-            "-vf", f"subtitles='{esc_sub}'",
-            "-c:v", "libx264", "-crf", "20", "-preset", "fast",
-            "-c:a", "copy", output_path,
+            "-map", "0:V:0?", "-map", "0:a?", "-sn", "-dn",
+            "-vf", f"subtitles='{esc_sub}',scale=trunc(iw/2)*2:trunc(ih/2)*2",
         ]
+        args.extend(_container_video_audio_args(output_path, crf=20, preset="fast"))
+        args.append(output_path)
     else:
         sub_codec = "mov_text" if Path(output_path).suffix.lower() == ".mp4" else "srt"
         args = [
@@ -625,25 +626,28 @@ def watermark_video(
         fc = (
             f"[1:v]scale={image_scale_px}:-1,format=rgba,"
             f"colorchannelmixer=aa={opacity:.2f}[wm];"
-            f"[0:v][wm]overlay={pos_overlay}[outv]"
+            f"[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[base];"
+            f"[base][wm]overlay={pos_overlay}[outv]"
         )
         args = [
             "-i", video_path, "-i", image_path,
             "-filter_complex", fc, "-map", "[outv]", "-map", "0:a?",
-            "-c:v", "libx264", "-crf", "20", "-preset", "fast",
-            "-c:a", "copy", output_path,
         ]
+        args.extend(_container_video_audio_args(output_path, crf=20, preset="fast"))
+        args.append(output_path)
     elif text.strip():
         safe_txt = text.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
         vf = (
+            f"scale=trunc(iw/2)*2:trunc(ih/2)*2,"
             f"drawtext=text='{safe_txt}':fontsize={font_size}:"
             f"fontcolor=white@{opacity:.2f}:{pos_text}:shadowcolor=black@0.5:shadowx=2:shadowy=2"
         )
         args = [
-            "-i", video_path, "-vf", vf,
-            "-c:v", "libx264", "-crf", "20", "-preset", "fast",
-            "-c:a", "copy", output_path,
+            "-i", video_path, "-map", "0:V:0?", "-map", "0:a?", "-sn", "-dn",
+            "-vf", vf,
         ]
+        args.extend(_container_video_audio_args(output_path, crf=20, preset="fast"))
+        args.append(output_path)
     else:
         raise ValueError("Provide watermark text or select a watermark image.")
 
