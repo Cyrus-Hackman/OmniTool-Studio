@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to **OmniTool Studio** are documented in this file.
+
+---
+
+## [v1.2.0] — 2026-12-03
+
+### 🎬 Video Compression & Video Tools Fixes
+- **Verified Hardware Encoder Probing:** `detect_working_hw_encoders()` now runs a quick 1-frame verification probe (cached per session) so unusable encoders (e.g., unconfigured QSV/VAAPI drivers) are never advertised, and passes proper quality flags (`-global_quality` for QSV, `-cq` for NVENC, `-qp` for VAAPI) with dynamic DRI render-node selection.
+- **Stream Mapping Safety:** Video compression, cutting, conversion, rotation, resizing, subtitle burn-in, and watermarking now map `-map 0:V:0` / `-map 0:a? -sn -dn` cleanly so embedded cover-art thumbnails, incompatible subtitle tracks, and `.mov` timecode streams (`tmcd`) no longer crash FFmpeg.
+- **Odd-Dimension & 10-bit Video Support:** Automatically enforces even dimensions (`scale=trunc(iw/2)*2:trunc(ih/2)*2`) and `-pix_fmt yuv420p` on lossy/visually-lossless outputs so screen recordings and 10-bit/HDR clips encode reliably and play on phones, browsers, and WhatsApp.
+- **Portrait Video Scaling Fix:** Resolution presets (e.g., `720p`, `1080p`) now automatically match portrait vs. landscape orientation instead of shrinking vertical videos into narrow landscape dimensions.
+- **True Lossless Container & Audio Compatibility:** Added lossless `alac` audio muxing for `.mp4`/`.mov`, `flac` for `.mkv`, `pcm_s16le` for `.avi`, and `libaom-av1 -lossless 1` support when available.
+- **`.webm` Transform Support:** Fixed crashes in Video Rotator, Resizer, Subtitle Burn-in, and Watermark when editing `.webm` files by auto-selecting `libvpx-vp9` + `libopus` instead of hardcoding `libx264`.
+- **Better Size Estimates & UI Sync:** Improved compressed size estimates using source bitrate, aligned Visually Lossless CRF calculations, warned when a source is already small, and auto-switched preset tier to `Custom` when adjusting CRF or encoder speed.
+- **Duration & Thumbnail Sheet Fixes:** Added stream-level duration fallback in `probe_media()` and fixed short-clip frame sampling in `generate_thumbnail_sheet()`.
+
+### 🧵 Stability & Thread Safety
+- Connected cross-thread signals (`ToastBus`, `ProcessingQueue`, `DashboardView`, `AudioToolsView` waveform loader, and `UtilitiesView` duplicate/folder scanners) with explicit `@Slot` decorators and `Qt.QueuedConnection` so background threads never touch GUI widgets directly.
+- Guarded `ProcessingQueue` job progress and status updates with locks.
+
+### 🛠 Other Improvements & Cross-Platform Support
+- **Image Tools:** Cached live preview base image for smooth slider updates, added live preview for crop and text watermarks, and added cross-platform font fallbacks.
+- **Audio, Archive & PDF Tools:** Prevented duplicate extensions (`.mp3.mp3`, `.wav.wav`, `.zip.zip`), drained waveform FFmpeg `stderr` cleanly, avoided blank metadata tags in FLAC/OGG, and validated PDF/image inputs before queuing.
+- **Windows Compatibility:** Replaced POSIX-only `os.getuid()`, `SIGSTOP`/`SIGCONT`, and `xdg-open` calls with cross-platform helpers, added `mimetypes` fallback for `python-magic`, bundled multi-size Windows icon (`icon.ico`), and added automated Windows `Setup.exe` + Linux `.deb` release builds.
+
+---
+
+## [v1.0.0] — 2026-11-30
+
+### 🎉 Initial Release
+- **12 integrated modules:** Dashboard, Audio Tools, Video Tools, Image Tools, File Compressor & Archive Manager, Universal File Converter, PDF & OCR Tools, File Manager, Everyday Utilities, Processing Queue, History, and Settings.
+- **User Attribution & Access:** Added Developer About/Contact panel in Settings and fixed output directory handling (`~/OmniTool-Output` default, live Settings refresh, and quick "Open in File Manager" button).
+- **Packaging:** Added Zorin/Ubuntu/Debian `.deb` installer and `install.sh` setup script.

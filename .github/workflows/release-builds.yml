@@ -111,6 +111,9 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download .deb and .exe release installers
         uses: actions/download-artifact@v4
         with:
@@ -121,19 +124,32 @@ jobs:
       - name: Verify release assets
         run: ls -lh release-assets
 
+      - name: Extract changelog section for this tag
+        id: changelog
+        run: |
+          python3 - <<'PYEOF'
+          import os, re
+          tag = os.environ.get("GITHUB_REF_NAME", "").strip()
+          text = open("CHANGELOG.md", encoding="utf-8").read() if os.path.exists("CHANGELOG.md") else ""
+          pattern = rf"^## \[{re.escape(tag)}\].*?\n(.*?)(?=^## \[|\Z)"
+          m = re.search(pattern, text, flags=re.M | re.S)
+          notes = m.group(1).strip() if m else ""
+          with open("release_body.md", "w", encoding="utf-8") as f:
+              f.write("## Downloads\n\n")
+              f.write("Choose the installer for your operating system:\n\n")
+              f.write("| Platform | Download | How to Install |\n")
+              f.write("|---|---|---|\n")
+              f.write("| **Linux (Zorin OS / Ubuntu / Debian amd64)** | `omnitool-studio_*.deb` | `sudo apt install ./omnitool-studio_*.deb` |\n")
+              f.write("| **Windows 10 / 11 (64-bit)** | `OmniToolStudio-*-Setup.exe` | Double-click to run the setup wizard |\n")
+              if notes:
+                  f.write(f"\n---\n\n## What's New in {tag}\n\n{notes}\n")
+          PYEOF
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release_body.md
           generate_release_notes: true
-          body: |
-            ## Downloads
-
-            Choose the installer for your operating system:
-
-            | Platform | Download | How to Install |
-            |---|---|---|
-            | **Linux (Zorin OS / Ubuntu / Debian amd64)** | `omnitool-studio_*.deb` | `sudo apt install ./omnitool-studio_*.deb` |
-            | **Windows 10 / 11 (64-bit)** | `OmniToolStudio-*-Setup.exe` | Double-click to run the setup wizard |
           files: |
             release-assets/*.deb
             release-assets/*.exe
