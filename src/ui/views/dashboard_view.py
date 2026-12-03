@@ -185,6 +185,7 @@ class DashboardView(QWidget):
         c._val_label = v
         return c
 
+    @Slot()
     def refresh(self):
         hist = self._settings.get_history(limit=200)
         completed_total = sum(1 for h in hist if h.get("status") == "Completed")

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import List, Optional
 
 import humanize
-from PySide6.QtCore import Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
@@ -148,8 +148,8 @@ class AudioToolsView(QWidget):
         self._player.setAudioOutput(self._audio_out)
         self._preview_end_ms: Optional[int] = None
 
-        self._waveform_loaded.connect(self._on_waveform_ready)
-        self._waveform_failed.connect(lambda err: ToastBus.notify(err, "error"))
+        self._waveform_loaded.connect(self._on_waveform_ready, Qt.QueuedConnection)
+        self._waveform_failed.connect(self._on_waveform_failed, Qt.QueuedConnection)
         self._player.positionChanged.connect(self._on_player_pos)
 
         self._build_ui()
@@ -257,6 +257,7 @@ class AudioToolsView(QWidget):
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    @Slot(list, float, str)
     def _on_waveform_ready(self, peaks: list, duration: float, path: str):
         self._cut_drop.set_text(f"Loaded: {Path(path).name} ({duration:.2f}s)")
         self._waveform.set_data(peaks, duration)
@@ -268,6 +269,11 @@ class AudioToolsView(QWidget):
         self._cut_end.setValue(duration)
         self._cut_start.blockSignals(False)
         self._cut_end.blockSignals(False)
+
+    @Slot(str)
+    def _on_waveform_failed(self, err: str):
+        self._cut_drop.set_text("Drop an audio file to cut or trim")
+        ToastBus.notify(err, "error")
 
     def _on_waveform_sel(self, s: float, e: float):
         self._cut_start.blockSignals(True)
@@ -624,7 +630,10 @@ class AudioToolsView(QWidget):
             return
         try:
             fmt = self._merge_fmt.currentText()
-            name = (self._merge_name.text().strip() or "merged_audio") + f".{fmt}"
+            raw_name = self._merge_name.text().strip() or "merged_audio"
+            if raw_name.lower().endswith(f".{fmt.lower()}"):
+                raw_name = raw_name[:-(len(fmt) + 1)]
+            name = f"{raw_name}.{fmt}"
             out_p = resolve_safe_output(
                 files[0], self._merge_outdir.path(), name,
                 active_outputs=self._queue.active_output_paths(),
@@ -1027,7 +1036,10 @@ class AudioToolsView(QWidget):
             ToastBus.notify("No microphone input device available.", "error")
             return
         try:
-            name = (self._rec_name.text().strip() or "recording") + ".wav"
+            raw_name = self._rec_name.text().strip() or "recording"
+            if raw_name.lower().endswith(".wav"):
+                raw_name = raw_name[:-4]
+            name = f"{raw_name}.wav"
             out_p = resolve_safe_output(None, self._rec_outdir.path(), name)
             self._rec_out_path = str(out_p)
             self._recorder.start(self._rec_out_path, device_index=dev)
