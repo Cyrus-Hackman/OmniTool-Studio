@@ -293,7 +293,7 @@ class PdfToolsView(QWidget):
             ToastBus.notify("Select a PDF file first.", "warning")
             return
         try:
-            in_p = Path(self._pc_path)
+            in_p = validate_input_file(self._pc_path, [".pdf"])
             lvl = self._pc_lvl.currentData()
             out_p = resolve_safe_output(in_p, self._pc_outdir.path(), f"{in_p.stem}_compressed.pdf", active_outputs=self._queue.active_output_paths())
             self._queue.enqueue(

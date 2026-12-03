@@ -294,7 +294,10 @@ class ImageToolsView(QWidget):
                 try:
                     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", f_sz)
                 except Exception:
-                    font = ImageFont.load_default()
+                    try:
+                        font = ImageFont.truetype("arial.ttf", f_sz)
+                    except Exception:
+                        font = ImageFont.load_default(size=f_sz)
                 bbox = draw.textbbox((0, 0), wm_txt, font=font)
                 tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
                 mg = max(6, f_sz // 2)

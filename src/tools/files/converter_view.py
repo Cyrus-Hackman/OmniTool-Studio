@@ -161,7 +161,7 @@ class UniversalConverterView(QWidget):
                 mode = mode_cb.currentIndex()
                 out_dir_path = Path(outdir.path()) if outdir.path() else Settings().ensure_output_dir()
                 if mode == 0:
-                    imgs = [f for f in doc_files if Path(f).suffix.lower() in SUPPORTED_IMAGE]
+                    imgs = [str(validate_input_file(f)) for f in doc_files if Path(f).suffix.lower() in SUPPORTED_IMAGE]
                     if not imgs:
                         ToastBus.notify("Images → PDF requires image files.", "error")
                         return
@@ -171,7 +171,7 @@ class UniversalConverterView(QWidget):
                         lambda ctx, ims=list(imgs), op=str(out_p): pdf_engine.images_to_pdf(ims, op),
                     )
                 elif mode == 1:
-                    pdfs = [f for f in doc_files if Path(f).suffix.lower() == ".pdf"]
+                    pdfs = [str(validate_input_file(f, [".pdf"])) for f in doc_files if Path(f).suffix.lower() == ".pdf"]
                     if not pdfs:
                         ToastBus.notify("PDF → PNG requires PDF files.", "error")
                         return
@@ -182,7 +182,7 @@ class UniversalConverterView(QWidget):
                             lambda ctx, ip=pf, dp=str(dest): pdf_engine.pdf_to_images(ip, dp),
                         )
                 else:
-                    pdfs = [f for f in doc_files if Path(f).suffix.lower() == ".pdf"]
+                    pdfs = [str(validate_input_file(f, [".pdf"])) for f in doc_files if Path(f).suffix.lower() == ".pdf"]
                     if not pdfs:
                         ToastBus.notify("PDF → Text requires PDF files.", "error")
                         return

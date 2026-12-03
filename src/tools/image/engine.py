@@ -118,7 +118,10 @@ def process_image(
         try:
             font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
         except Exception:
-            font = ImageFont.load_default()
+            try:
+                font = ImageFont.truetype("arial.ttf", font_size)
+            except Exception:
+                font = ImageFont.load_default(size=font_size)
         bbox = draw.textbbox((0, 0), watermark_text, font=font)
         tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
         margin = max(12, font_size // 2)

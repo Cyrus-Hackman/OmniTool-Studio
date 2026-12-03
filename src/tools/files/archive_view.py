@@ -145,6 +145,8 @@ class ArchiveToolsView(QWidget):
         try:
             fmt = self._arc_fmt.currentText()
             base = self._arc_name.text().strip() or "archive"
+            if base.lower().endswith(f".{fmt.lower()}"):
+                base = base[:-(len(fmt) + 1)]
             out_p = resolve_safe_output(
                 None, self._arc_outdir.path(), f"{base}.{fmt}",
                 active_outputs=self._queue.active_output_paths(),

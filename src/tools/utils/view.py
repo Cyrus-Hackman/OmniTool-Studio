@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import List
 
 import humanize
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QColorDialog, QFileDialog, QFormLayout, QGroupBox,
@@ -33,11 +33,11 @@ class UtilitiesView(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._dup_done.connect(self._populate_dups)
-        self._dup_status.connect(lambda s: self._dup_stat_lbl.setText(s))
-        self._dup_failed.connect(self._on_dup_failed)
-        self._folder_done.connect(self._populate_folder_stats)
-        self._folder_failed.connect(self._on_folder_failed)
+        self._dup_done.connect(self._populate_dups, Qt.QueuedConnection)
+        self._dup_status.connect(self._on_dup_status, Qt.QueuedConnection)
+        self._dup_failed.connect(self._on_dup_failed, Qt.QueuedConnection)
+        self._folder_done.connect(self._populate_folder_stats, Qt.QueuedConnection)
+        self._folder_failed.connect(self._on_folder_failed, Qt.QueuedConnection)
         self._build_ui()
 
     def _build_ui(self):
@@ -194,10 +194,16 @@ class UtilitiesView(QWidget):
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    @Slot(str)
+    def _on_dup_status(self, status: str):
+        self._dup_stat_lbl.setText(status)
+
+    @Slot(str)
     def _on_dup_failed(self, err: str):
         self._dup_stat_lbl.setText("Scan failed.")
         ToastBus.notify(err, "error")
 
+    @Slot(list)
     def _populate_dups(self, groups: list):
         rows = []
         for sz, digest, paths in groups:
@@ -406,10 +412,12 @@ class UtilitiesView(QWidget):
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    @Slot(str)
     def _on_folder_failed(self, err: str):
         self._fa_summary.setText("Analysis failed.")
         ToastBus.notify(err, "error")
 
+    @Slot(dict)
     def _populate_folder_stats(self, res: dict):
         tot = max(1, res["total_size"])
         self._fa_summary.setText(

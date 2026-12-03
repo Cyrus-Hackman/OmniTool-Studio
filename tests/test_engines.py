@@ -338,3 +338,55 @@ def test_platform_utils_and_magic_fallback(tmp_path: Path, monkeypatch):
     meta = util_engine.inspect_generic_metadata(str(img))
     assert meta["MIME Type"] == "image/png"
     assert "10 × 10 px" in meta["Dimensions"]
+
+
+def test_video_compress_odd_dims_portrait_true_lossless_and_webm(tmp_path: Path):
+    import subprocess
+    from src.core.ffmpeg_runner import detect_working_hw_encoders
+
+    # 1. Odd-dimension MKV with Opus audio -> MP4 H.264 compression & True Lossless
+    odd_mkv = tmp_path / "odd.mkv"
+    subprocess.run([
+        "ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=size=182x242:rate=24:duration=1.0",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=1.0",
+        "-vf", "crop=181:241:0:0", "-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "libopus", str(odd_mkv)
+    ], check=True, capture_output=True)
+
+    comp_mp4 = tmp_path / "odd_comp.mp4"
+    video_engine.compress_video(str(odd_mkv), str(comp_mp4), mode="lossy", codec_family="h264", crf=26)
+    info = probe_media(comp_mp4)
+    assert info.width % 2 == 0 and info.height % 2 == 0
+
+    lossless_mp4 = tmp_path / "lossless.mp4"
+    video_engine.compress_video(str(odd_mkv), str(lossless_mp4), mode="true_lossless", codec_family="h264")
+    assert lossless_mp4.exists() and lossless_mp4.stat().st_size > 0
+
+    # 2. Portrait video downscale with landscape preset (1280x720) must preserve portrait orientation
+    portrait = tmp_path / "portrait.mp4"
+    subprocess.run([
+        "ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=size=360x640:rate=24:duration=0.8",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", str(portrait)
+    ], check=True, capture_output=True)
+    portrait_out = tmp_path / "portrait_scaled.mp4"
+    video_engine.compress_video(
+        str(portrait), str(portrait_out), mode="lossy", codec_family="h264",
+        target_res=(480, 240),  # landscape bounding box -> oriented to 240x480 for portrait
+    )
+    p_info = probe_media(portrait_out)
+    assert p_info.height > p_info.width
+    assert p_info.height <= 480
+
+    # 3. WebM rotation uses VP9/Opus cleanly instead of crashing on libx264
+    webm_in = tmp_path / "clip.webm"
+    subprocess.run([
+        "ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=15:duration=0.5",
+        "-c:v", "libvpx-vp9", "-deadline", "realtime", str(webm_in)
+    ], check=True, capture_output=True)
+    webm_rot = tmp_path / "clip_rot.webm"
+    video_engine.rotate_flip_video(str(webm_in), str(webm_rot), rotation_deg=90)
+    r_info = probe_media(webm_rot)
+    assert r_info.width == 120 and r_info.height == 160
+
+    # 4. HW encoder detection never returns broken/unusable encoders
+    hw = detect_working_hw_encoders()
+    assert isinstance(hw, dict) and set(hw.keys()) == {"h264", "hevc", "av1"}
