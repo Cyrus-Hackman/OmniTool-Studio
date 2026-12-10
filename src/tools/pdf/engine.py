@@ -282,14 +282,12 @@ def pdf_to_word(
     with tempfile.TemporaryDirectory() as tmpdir:
         source_pdf = str(p)
         target_indices: List[int] = indices
-        ocr_mode = 0
         base_pct = 10.0
 
         if is_scanned and use_ocr_if_scanned:
             import pytesseract
 
             used_ocr = True
-            ocr_mode = 2
             ocr_pdf_path = Path(tmpdir) / f"{p.stem}_ocr.pdf"
             src_doc = fitz.open(str(p))
             ocr_doc = fitz.open()
@@ -303,15 +301,47 @@ def pdf_to_word(
                             f"OCR page {step}/{total_ocr}",
                         )
                     page = src_doc[page_idx]
+                    if len(page.get_text("text").strip()) >= 20:
+                        ocr_doc.insert_pdf(src_doc, from_page=page_idx, to_page=page_idx)
+                        continue
+
+                    rect = page.rect
                     pix = page.get_pixmap(dpi=200)
                     mode = "RGBA" if pix.alpha else "RGB"
                     im = Image.frombytes(mode, [pix.width, pix.height], pix.samples)
-                    pdf_bytes = pytesseract.image_to_pdf_or_hocr(im, extension="pdf")
-                    page_pdf = fitz.open("pdf", pdf_bytes)
-                    try:
-                        ocr_doc.insert_pdf(page_pdf)
-                    finally:
-                        page_pdf.close()
+                    sx = rect.width / max(1, pix.width)
+                    sy = rect.height / max(1, pix.height)
+
+                    data = pytesseract.image_to_data(im, output_type=pytesseract.Output.DICT)
+                    lines_map: Dict[Tuple[int, int, int], List[Tuple[int, int, int, int, str]]] = {}
+                    for idx_w, raw_word in enumerate(data.get("text", [])):
+                        word = (raw_word or "").strip()
+                        if not word:
+                            continue
+                        key = (
+                            int(data["block_num"][idx_w]),
+                            int(data["par_num"][idx_w]),
+                            int(data["line_num"][idx_w]),
+                        )
+                        lines_map.setdefault(key, []).append((
+                            int(data["left"][idx_w]),
+                            int(data["top"][idx_w]),
+                            int(data["width"][idx_w]),
+                            int(data["height"][idx_w]),
+                            word,
+                        ))
+
+                    # Emit axis-aligned text at original page coordinates so pdf2docx
+                    # preserves layout without dropping slightly skewed OCR baselines.
+                    out_page = ocr_doc.new_page(width=rect.width, height=rect.height)
+                    for words in lines_map.values():
+                        x = min(w[0] for w in words) * sx
+                        top = min(w[1] for w in words) * sy
+                        h = max(w[3] for w in words) * sy
+                        fontsize = max(6.0, min(72.0, h * 0.85))
+                        baseline_y = top + fontsize
+                        line_str = " ".join(w[4] for w in words)
+                        out_page.insert_text((x, baseline_y), line_str, fontsize=fontsize)
                 ocr_doc.save(str(ocr_pdf_path))
             finally:
                 ocr_doc.close()
@@ -326,7 +356,7 @@ def pdf_to_word(
             settings = cv.default_settings
             settings.update({
                 "multi_processing": False,
-                "ocr": ocr_mode,
+                "ocr": 0,
                 "ignore_page_error": True,
             })
             if ctx is not None:
