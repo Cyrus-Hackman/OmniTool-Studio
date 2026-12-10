@@ -1,5 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 import sys
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 exe_icon = 'resources/icon.ico' if sys.platform == 'win32' else None
@@ -8,7 +9,7 @@ a = Analysis(
     ['main.py'],
     pathex=['.'],
     binaries=[],
-    datas=[('resources', 'resources')],
+    datas=[('resources', 'resources')] + collect_data_files('docx'),
     hiddenimports=[
         'PIL._tkinter_finder',
         'PySide6.QtSvg',
@@ -33,10 +34,12 @@ a = Analysis(
         'fitz',
         'pdf2docx',
         'docx',
+        'fontTools',
+        'fire',
         'pytesseract',
         'magic',
         'send2trash',
-    ],
+    ] + collect_submodules('pdf2docx'),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

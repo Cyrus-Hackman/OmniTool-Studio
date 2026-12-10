@@ -4,6 +4,15 @@ All notable changes to **OmniTool Studio** are documented in this file.
 
 ---
 
+## [v1.3.0] — 2026-12-10
+
+### 📄 Layout-Preserving PDF → Word (`.docx`) Conversion
+- **PDF → Word Engine (`pdf2docx` + `python-docx`):** Converts native PDF documents into real, editable `.docx` files while preserving layout — headings, paragraphs, fonts, colors, tables/borders, columns, and embedded images.
+- **Page Range & Scanned PDF OCR Support:** Supports converting specific pages (e.g. `1,3,5-8`) and optional offline Tesseract OCR reconstruction for scanned/image-only PDFs so scanned text becomes editable in Word.
+- **New UI & Converter Integration:** Added a dedicated **`PDF → Word (.docx)`** tab in PDF & Document Tools and a **`PDF → Word Document (.docx)`** mode in the Universal File Converter's Documents tab, backed by the background processing queue with progress and cancellation support.
+
+---
+
 ## [v1.2.0] — 2026-12-03
 
 ### 🎬 Video Compression & Video Tools Fixes
