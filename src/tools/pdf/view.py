@@ -384,6 +384,23 @@ class PdfToolsView(QWidget):
         lay.addWidget(self._pw_scan_warn)
 
         form = QFormLayout()
+        self._pw_mode = QComboBox()
+        self._pw_mode.addItem(
+            "Exact Page Layout (Visual 1:1 + Editable Textboxes — Recommended)",
+            "exact",
+        )
+        lo_label = (
+            "LibreOffice Engine (Native Shapes & Textboxes)"
+            if pdf_engine.is_libreoffice_available()
+            else "LibreOffice Engine (soffice not found in PATH)"
+        )
+        self._pw_mode.addItem(lo_label, "libreoffice")
+        self._pw_mode.addItem(
+            "Flowing Document (Reflowable Paragraphs & Tables via pdf2docx)",
+            "flowing",
+        )
+        form.addRow("Layout Mode:", self._pw_mode)
+
         self._pw_pages = QLineEdit("all")
         self._pw_pages.setPlaceholderText("all or e.g. 1,3,5-8")
         form.addRow("Pages ('all' or 1,3-5):", self._pw_pages)
@@ -402,7 +419,9 @@ class PdfToolsView(QWidget):
         lay.addWidget(self._pw_outdir)
 
         hint = QLabel(
-            "Preserves document layout including headings, paragraphs, fonts, colors, tables, borders, columns, and embedded images."
+            "• Exact Page Layout preserves complex designs (columns, banners, tables, colors, logos) 1:1 with editable text.\n"
+            "• LibreOffice Engine converts vector shapes & frames natively when LibreOffice is installed.\n"
+            "• Flowing Document works best for simple single-column reports where you want continuous reflowing text."
         )
         hint.setStyleSheet("color: #94A3B8; font-size: 12px;")
         hint.setWordWrap(True)
@@ -455,6 +474,7 @@ class PdfToolsView(QWidget):
                 name += ".docx"
             spec = self._pw_pages.text().strip() or "all"
             use_ocr = self._pw_ocr_cb.isChecked()
+            layout_mode = self._pw_mode.currentData() or "exact"
             out_p = resolve_safe_output(
                 in_p,
                 self._pw_outdir.path(),
@@ -466,8 +486,8 @@ class PdfToolsView(QWidget):
                 "PDF to Word",
                 str(in_p),
                 str(out_p),
-                lambda ctx, ip=str(in_p), op=str(out_p), ps=spec, ocr=use_ocr: pdf_engine.pdf_to_word(
-                    ip, op, page_spec=ps, use_ocr_if_scanned=ocr, ctx=ctx
+                lambda ctx, ip=str(in_p), op=str(out_p), ps=spec, ocr=use_ocr, lm=layout_mode: pdf_engine.pdf_to_word(
+                    ip, op, page_spec=ps, use_ocr_if_scanned=ocr, layout_mode=lm, ctx=ctx
                 ),
             )
             ToastBus.notify("Queued PDF → Word conversion job.", "success")

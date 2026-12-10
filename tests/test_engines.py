@@ -182,6 +182,19 @@ def test_pdf_operations(sample_media):
     assert comp.exists()
 
 
+def _extract_docx_all_text(docx_path: Path) -> str:
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    with zipfile.ZipFile(str(docx_path)) as zf:
+        root = ET.fromstring(zf.read("word/document.xml"))
+    return "\n".join(
+        el.text
+        for el in root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t")
+        if el.text
+    )
+
+
 def test_pdf_to_word_layout_and_pages(tmp_path: Path):
     import docx
 
@@ -203,11 +216,33 @@ def test_pdf_to_word_layout_and_pages(tmp_path: Path):
     doc.save(str(src_pdf))
     doc.close()
 
-    full_docx = tmp_path / "layout_sample.docx"
-    msg = pdf_engine.pdf_to_word(str(src_pdf), str(full_docx))
-    assert full_docx.exists()
+    # Exact Page Layout (default)
+    exact_docx = tmp_path / "layout_exact.docx"
+    msg = pdf_engine.pdf_to_word(str(src_pdf), str(exact_docx))
+    assert exact_docx.exists()
     assert "2 page(s)" in msg
+    wd_exact = docx.Document(str(exact_docx))
+    assert len(wd_exact.sections) == 2
+    exact_text = _extract_docx_all_text(exact_docx)
+    assert "Quarterly Report Title" in exact_text
+    assert "This paragraph preserves font layout." in exact_text
+    assert "Table Cell Value" in exact_text
+    assert "Second Page Summary" in exact_text
 
+    # Exact Page Layout with page range ("2" only)
+    p2_exact_docx = tmp_path / "page2_exact.docx"
+    msg_p2_exact = pdf_engine.pdf_to_word(str(src_pdf), str(p2_exact_docx), page_spec="2")
+    assert p2_exact_docx.exists()
+    assert "1 page(s)" in msg_p2_exact
+    p2_exact_text = _extract_docx_all_text(p2_exact_docx)
+    assert "Second Page Summary" in p2_exact_text
+    assert "Quarterly Report Title" not in p2_exact_text
+
+    # Flowing Document mode (pdf2docx)
+    full_docx = tmp_path / "layout_flowing.docx"
+    msg_flow = pdf_engine.pdf_to_word(str(src_pdf), str(full_docx), layout_mode="flowing")
+    assert full_docx.exists()
+    assert "2 page(s)" in msg_flow
     wd = docx.Document(str(full_docx))
     all_text = "\n".join(
         [p.text for p in wd.paragraphs]
@@ -220,23 +255,12 @@ def test_pdf_to_word_layout_and_pages(tmp_path: Path):
     assert len(wd.tables) >= 1
     assert len(wd.inline_shapes) >= 1
 
-    # 2. Page range conversion ("2" only)
-    p2_docx = tmp_path / "page2_only.docx"
-    msg_p2 = pdf_engine.pdf_to_word(str(src_pdf), str(p2_docx), page_spec="2")
-    assert p2_docx.exists()
-    assert "1 page(s)" in msg_p2
-    wd2 = docx.Document(str(p2_docx))
-    p2_text = "\n".join(p.text for p in wd2.paragraphs)
-    assert "Second Page Summary" in p2_text
-    assert "Quarterly Report Title" not in p2_text
-
 
 @pytest.mark.skipif(
     shutil.which("tesseract") is None,
     reason="Tesseract OCR binary not installed in PATH",
 )
 def test_pdf_to_word_scanned_ocr(tmp_path: Path):
-    import docx
     from PIL import ImageDraw
 
     # Scanned image-only PDF with OCR fallback enabled
@@ -250,9 +274,27 @@ def test_pdf_to_word_scanned_ocr(tmp_path: Path):
     ocr_msg = pdf_engine.pdf_to_word(str(scan_pdf), str(ocr_docx), use_ocr_if_scanned=True)
     assert ocr_docx.exists()
     assert "with OCR" in ocr_msg
-    wd_ocr = docx.Document(str(ocr_docx))
-    ocr_text = "\n".join(p.text for p in wd_ocr.paragraphs)
+    ocr_text = _extract_docx_all_text(ocr_docx)
     assert "Scanned" in ocr_text and "Report" in ocr_text
+
+
+@pytest.mark.skipif(
+    not pdf_engine.is_libreoffice_available(),
+    reason="LibreOffice (soffice) not installed in PATH",
+)
+def test_pdf_to_word_libreoffice_mode(tmp_path: Path):
+    src_pdf = tmp_path / "lo_sample.pdf"
+    doc = fitz.open()
+    p1 = doc.new_page()
+    p1.insert_text((72, 72), "LibreOffice Layout Check", fontsize=16)
+    doc.save(str(src_pdf))
+    doc.close()
+
+    lo_docx = tmp_path / "lo_sample.docx"
+    msg = pdf_engine.pdf_to_word(str(src_pdf), str(lo_docx), layout_mode="libreoffice")
+    assert lo_docx.exists()
+    assert "1 page(s)" in msg
+    assert "LibreOffice Layout Check" in _extract_docx_all_text(lo_docx)
 
 
 def test_utilities_checksum_duplicates_qr(sample_media):
