@@ -4,6 +4,15 @@ All notable changes to **OmniTool Studio** are documented in this file.
 
 ---
 
+## [v1.3.1] — 2026-12-10
+
+### 📄 High-Fidelity PDF → Word (`.docx`) Layout Modes
+- **Exact Page Layout Mode (New Default):** Preserves complex multi-column designs, colored banners, sidebars, borders, charts, and images 1:1 on a clean text-stripped background layer while placing all text inside transparent, borderless DrawingML floating textboxes (`wp:anchor`) at exact `(x, y)` coordinates with original font, size, style, and color.
+- **LibreOffice Engine Mode:** Added optional `soffice --headless --infilter="writer_pdf_import"` conversion mode for native shapes and frames when LibreOffice is installed.
+- **Flowing Document Mode:** Kept `pdf2docx` conversion available as an option for simple single-column documents requiring reflowable paragraphs and Word tables.
+
+---
+
 ## [v1.3.0] — 2026-12-10
 
 ### 📄 Layout-Preserving PDF → Word (`.docx`) Conversion

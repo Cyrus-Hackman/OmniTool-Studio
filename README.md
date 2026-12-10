@@ -6,12 +6,12 @@
 
 **The all-in-one offline media & file powerhouse for Linux**
 
-[![Version](https://img.shields.io/badge/version-1.3.0-6366f1?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMiAyQzYuNDggMiAyIDYuNDggMiAxMnM0LjQ4IDEwIDEwIDEwIDEwLTQuNDggMTAtMTBTMTcuNTIgMiAxMiAyeiIvPjwvc3ZnPg==)](https://github.com/Cyrus-Hackman/OmniTool-Studio)
+[![Version](https://img.shields.io/badge/version-1.3.1-6366f1?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xMiAyQzYuNDggMiAyIDYuNDggMiAxMnM0LjQ4IDEwIDEwIDEwIDEwLTQuNDggMTAtMTBTMTcuNTIgMiAxMiAyeiIvPjwvc3ZnPg==)](https://github.com/Cyrus-Hackman/OmniTool-Studio)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![PySide6](https://img.shields.io/badge/PySide6-6.x-41cd52?style=for-the-badge&logo=qt&logoColor=white)](https://doc.qt.io/qtforpython/)
 [![License](https://img.shields.io/badge/license-MIT-f59e0b?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-e11d48?style=for-the-badge)](https://github.com/Cyrus-Hackman/OmniTool-Studio/releases)
-[![Tests](https://img.shields.io/badge/tests-19%20passing-22c55e?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-20%20passing-22c55e?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
 
 <br/>
 
@@ -135,8 +135,8 @@ Download the latest installer from [**GitHub Releases**](https://github.com/Cyru
 
 | Platform | Package | Install |
 |----------|---------|---------|
-| **Linux** (Zorin OS / Ubuntu / Debian `amd64`) | `.deb` | `sudo apt install ./omnitool-studio_1.3.0_amd64.deb` |
-| **Windows 10 / 11** (`x64`) | `.exe` | Download `OmniToolStudio-1.3.0-Setup.exe` and double-click to install |
+| **Linux** (Zorin OS / Ubuntu / Debian `amd64`) | `.deb` | `sudo apt install ./omnitool-studio_1.3.1_amd64.deb` |
+| **Windows 10 / 11** (`x64`) | `.exe` | Download `OmniToolStudio-1.3.1-Setup.exe` and double-click to install |
 
 ### Or install from source (Linux)
 
@@ -205,7 +205,7 @@ OmniTool-Studio/
 │       ├── views/            # Dashboard, Queue, History, Settings
 │       └── widgets/          # Card, DropZone, FilePickerRow, Toast
 └── tests/
-    └── test_engines.py       # 19 integration tests
+    └── test_engines.py       # 20 integration tests
 ```
 
 ---
@@ -218,7 +218,7 @@ QT_QPA_PLATFORM=offscreen pytest -v
 ```
 
 ```
-✅ 19 passed  ·  0 failed  ·  ~21s
+✅ 20 passed  ·  0 failed  ·  ~23s
 ```
 
 Covers: file safety, zip-slip prevention, audio / video / image / PDF / archive engines, odd-dimension & portrait video compression, true lossless & WebM video handling, processing queue, main window instantiation, EXIF orientation, concurrent Settings writes, empty output-dir fallback, and cross-platform utils.
@@ -232,13 +232,13 @@ Covers: file safety, zip-slip prevention, audio / video / image / PDF / archive 
 source .venv/bin/activate
 ./scripts/build_deb.sh
 ```
-Produces `dist/omnitool-studio_1.3.0_amd64.deb`.
+Produces `dist/omnitool-studio_1.3.1_amd64.deb`.
 
 **Windows (`Setup.exe` + portable `.zip`):**
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -DownloadFFmpeg
 ```
-Produces `dist\OmniToolStudio-1.3.0-Setup.exe` and `dist\OmniToolStudio-1.3.0-Windows-x64.zip`.
+Produces `dist\OmniToolStudio-1.3.1-Setup.exe` and `dist\OmniToolStudio-1.3.1-Windows-x64.zip`.
 
 ---
 
