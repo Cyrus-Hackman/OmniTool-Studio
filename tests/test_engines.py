@@ -1,6 +1,7 @@
 """Automated integration tests for OmniTool Studio engines and MainWindow."""
 
 from pathlib import Path
+import shutil
 import subprocess
 
 import pymupdf as fitz
@@ -181,9 +182,8 @@ def test_pdf_operations(sample_media):
     assert comp.exists()
 
 
-def test_pdf_to_word_layout_pages_and_ocr(tmp_path: Path):
+def test_pdf_to_word_layout_and_pages(tmp_path: Path):
     import docx
-    from PIL import ImageDraw
 
     # 1. Native PDF with heading, paragraph, bordered table cell, embedded image, and 2 pages
     src_pdf = tmp_path / "layout_sample.pdf"
@@ -230,7 +230,16 @@ def test_pdf_to_word_layout_pages_and_ocr(tmp_path: Path):
     assert "Second Page Summary" in p2_text
     assert "Quarterly Report Title" not in p2_text
 
-    # 3. Scanned image-only PDF with OCR fallback enabled
+
+@pytest.mark.skipif(
+    shutil.which("tesseract") is None,
+    reason="Tesseract OCR binary not installed in PATH",
+)
+def test_pdf_to_word_scanned_ocr(tmp_path: Path):
+    import docx
+    from PIL import ImageDraw
+
+    # Scanned image-only PDF with OCR fallback enabled
     scan_im = Image.new("RGB", (900, 300), "white")
     draw = ImageDraw.Draw(scan_im)
     draw.text((40, 60), "Scanned Report 2026", fill="black", font_size=36)
