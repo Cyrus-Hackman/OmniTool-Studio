@@ -133,7 +133,7 @@ class UniversalConverterView(QWidget):
         lay.setSpacing(10)
 
         doc_files: List[str] = []
-        drop = DropZone("Drop PDF files (to extract images/text) OR Image files (to convert to PDF)", SUPPORTED_PDF + SUPPORTED_IMAGE, multiple=True)
+        drop = DropZone("Drop PDF files (to convert to Word, PNG, or text) OR Image files (to convert to PDF)", SUPPORTED_PDF + SUPPORTED_IMAGE, multiple=True)
         list_w = QListWidget()
         drop.files_dropped.connect(lambda ps: [doc_files.append(p) or list_w.addItem(p) for p in ps if p not in doc_files])
         lay.addWidget(drop)
@@ -145,7 +145,12 @@ class UniversalConverterView(QWidget):
         row.addWidget(b_clr)
         row.addWidget(QLabel("Conversion Mode:"))
         mode_cb = QComboBox()
-        mode_cb.addItems(["Images → Single PDF", "PDF → PNG Pages", "PDF → Plain Text (.txt)"])
+        mode_cb.addItems([
+            "Images → Single PDF",
+            "PDF → Word Document (.docx)",
+            "PDF → PNG Pages",
+            "PDF → Plain Text (.txt)",
+        ])
         row.addWidget(mode_cb)
         row.addStretch()
         lay.addLayout(row)
@@ -171,6 +176,17 @@ class UniversalConverterView(QWidget):
                         lambda ctx, ims=list(imgs), op=str(out_p): pdf_engine.images_to_pdf(ims, op),
                     )
                 elif mode == 1:
+                    pdfs = [str(validate_input_file(f, [".pdf"])) for f in doc_files if Path(f).suffix.lower() == ".pdf"]
+                    if not pdfs:
+                        ToastBus.notify("PDF → Word requires PDF files.", "error")
+                        return
+                    for pf in pdfs:
+                        out_p = resolve_safe_output(pf, out_dir_path, f"{Path(pf).stem}.docx", active_outputs=self._queue.active_output_paths())
+                        self._queue.enqueue(
+                            f"PDF → Word: {Path(pf).name}", "Document Converter", pf, str(out_p),
+                            lambda ctx, ip=pf, op=str(out_p): pdf_engine.pdf_to_word(ip, op, ctx=ctx),
+                        )
+                elif mode == 2:
                     pdfs = [str(validate_input_file(f, [".pdf"])) for f in doc_files if Path(f).suffix.lower() == ".pdf"]
                     if not pdfs:
                         ToastBus.notify("PDF → PNG requires PDF files.", "error")

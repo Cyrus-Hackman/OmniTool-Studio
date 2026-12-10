@@ -12,7 +12,7 @@ if [[ ! -d ".venv" ]]; then
     python3 -m venv .venv
 fi
 
-if ! .venv/bin/python -c "import PySide6, PIL, fitz, mutagen, py7zr, qrcode, psutil" 2>/dev/null; then
+if ! .venv/bin/python -c "import PySide6, PIL, fitz, pdf2docx, docx, mutagen, py7zr, qrcode, psutil" 2>/dev/null; then
     echo "Installing Python dependencies..."
     .venv/bin/python -m pip install --upgrade pip setuptools wheel
     .venv/bin/pip install -r requirements.txt

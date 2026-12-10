@@ -82,6 +82,7 @@ OmniTool Studio packs **12 fully functional modules** into one polished, dark-th
 ### 📄 PDF & Document Tools
 - Merge · Split · Extract pages · Rotate pages
 - Compress PDFs
+- **PDF → Word (`.docx`)** — layout-preserving conversion (headings, paragraphs, tables, borders, columns & images) with offline Tesseract OCR fallback for scanned PDFs
 - Images → PDF (EXIF-aware orientation)
 - Extract text — offline Tesseract OCR for scanned docs
 - PDF metadata viewer

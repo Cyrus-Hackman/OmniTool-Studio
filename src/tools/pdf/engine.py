@@ -1,7 +1,8 @@
-"""PDF & Document processing engine powered by PyMuPDF (fitz), pypdf, Pillow, and Tesseract OCR."""
+"""PDF & Document processing engine powered by PyMuPDF (fitz), pypdf, pdf2docx, Pillow, and Tesseract OCR."""
 
+import tempfile
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import pymupdf as fitz  # PyMuPDF
 import humanize
@@ -241,3 +242,121 @@ def extract_text_to_file(input_path: str, output_path: str, use_ocr_if_scanned: 
         text = "[NOTICE: This PDF appears to be a scanned/image-only document and requires OCR to extract text.]\n\n" + text
     Path(output_path).write_text(text, encoding="utf-8")
     return f"Extracted text -> {Path(output_path).name}"
+
+
+def pdf_to_word(
+    input_path: str,
+    output_path: str,
+    page_spec: str = "all",
+    use_ocr_if_scanned: bool = False,
+    ctx=None,
+) -> str:
+    """
+    Convert a PDF into a layout-preserving Word (.docx) document using pdf2docx.
+    Preserves paragraphs, headings, fonts, colors, tables/borders, columns, and images.
+    When selected pages are scanned (image-only) and use_ocr_if_scanned=True, runs
+    offline Tesseract OCR first to reconstruct an editable layout-preserved .docx.
+    """
+    from pdf2docx import Converter
+
+    p = validate_input_file(input_path, [".pdf"])
+    out_p = Path(output_path)
+    if out_p.suffix.lower() != ".docx":
+        out_p = out_p.with_suffix(".docx")
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+
+    doc = fitz.open(str(p))
+    try:
+        if doc.needs_pass or doc.is_encrypted:
+            raise ValueError(
+                f"'{p.name}' is encrypted/password-protected and cannot be converted to Word."
+            )
+        indices = parse_page_ranges(page_spec, doc.page_count)
+        sample_indices = indices[:5]
+        text_chars = sum(len(doc[i].get_text("text").strip()) for i in sample_indices)
+        is_scanned = len(indices) > 0 and text_chars < 20
+    finally:
+        doc.close()
+
+    used_ocr = False
+    with tempfile.TemporaryDirectory() as tmpdir:
+        source_pdf = str(p)
+        target_indices: List[int] = indices
+        ocr_mode = 0
+        base_pct = 10.0
+
+        if is_scanned and use_ocr_if_scanned:
+            import pytesseract
+
+            used_ocr = True
+            ocr_mode = 2
+            ocr_pdf_path = Path(tmpdir) / f"{p.stem}_ocr.pdf"
+            src_doc = fitz.open(str(p))
+            ocr_doc = fitz.open()
+            try:
+                total_ocr = max(1, len(indices))
+                for step, page_idx in enumerate(indices, start=1):
+                    if ctx is not None:
+                        ctx.check_cancelled()
+                        ctx.report(
+                            (step - 1) / total_ocr * 45.0,
+                            f"OCR page {step}/{total_ocr}",
+                        )
+                    page = src_doc[page_idx]
+                    pix = page.get_pixmap(dpi=200)
+                    mode = "RGBA" if pix.alpha else "RGB"
+                    im = Image.frombytes(mode, [pix.width, pix.height], pix.samples)
+                    pdf_bytes = pytesseract.image_to_pdf_or_hocr(im, extension="pdf")
+                    page_pdf = fitz.open("pdf", pdf_bytes)
+                    try:
+                        ocr_doc.insert_pdf(page_pdf)
+                    finally:
+                        page_pdf.close()
+                ocr_doc.save(str(ocr_pdf_path))
+            finally:
+                ocr_doc.close()
+                src_doc.close()
+
+            source_pdf = str(ocr_pdf_path)
+            target_indices = list(range(len(indices)))
+            base_pct = 50.0
+
+        cv = Converter(source_pdf)
+        try:
+            settings = cv.default_settings
+            settings.update({
+                "multi_processing": False,
+                "ocr": ocr_mode,
+                "ignore_page_error": True,
+            })
+            if ctx is not None:
+                ctx.check_cancelled()
+                ctx.report(base_pct, "Analyzing PDF layout...")
+
+            cv.load_pages(pages=target_indices).parse_document(**settings)
+            active_pages = [pg for pg in cv._pages if not pg.skip_parsing]
+            total_pages = max(1, len(active_pages))
+            for i, pg in enumerate(active_pages, start=1):
+                if ctx is not None:
+                    ctx.check_cancelled()
+                try:
+                    pg.parse(**settings)
+                except Exception:
+                    if not settings.get("ignore_page_error", True):
+                        raise
+                if ctx is not None:
+                    pct = base_pct + (i / total_pages) * (90.0 - base_pct)
+                    ctx.report(pct, f"Converting page {i}/{total_pages}")
+
+            if ctx is not None:
+                ctx.check_cancelled()
+                ctx.report(92.0, "Saving Word document...")
+            cv.make_docx(str(out_p), **settings)
+        finally:
+            cv.close()
+
+    if ctx is not None:
+        ctx.report(100.0, "Done")
+
+    ocr_note = " (with OCR)" if used_ocr else ""
+    return f"Converted {len(indices)} page(s) to Word{ocr_note} -> {out_p.name}"

@@ -59,6 +59,8 @@ def test_dependencies_present():
     assert checks["ffprobe"].available
     assert checks["Pillow"].available
     assert checks["PyMuPDF"].available
+    assert checks["pdf2docx"].available
+    assert checks["python-docx"].available
 
 
 def test_file_safety_never_overwrites_source(tmp_path: Path):
@@ -179,6 +181,71 @@ def test_pdf_operations(sample_media):
     assert comp.exists()
 
 
+def test_pdf_to_word_layout_pages_and_ocr(tmp_path: Path):
+    import docx
+    from PIL import ImageDraw
+
+    # 1. Native PDF with heading, paragraph, bordered table cell, embedded image, and 2 pages
+    src_pdf = tmp_path / "layout_sample.pdf"
+    img_path = tmp_path / "embed.png"
+    Image.new("RGB", (120, 60), color=(30, 144, 255)).save(img_path)
+
+    doc = fitz.open()
+    p1 = doc.new_page()
+    p1.insert_text((72, 72), "Quarterly Report Title", fontsize=18)
+    p1.insert_text((72, 110), "This paragraph preserves font layout.", fontsize=11)
+    p1.draw_rect(fitz.Rect(72, 130, 320, 175))
+    p1.insert_text((82, 156), "Table Cell Value", fontsize=11)
+    p1.insert_image(fitz.Rect(72, 200, 192, 260), filename=str(img_path))
+
+    p2 = doc.new_page()
+    p2.insert_text((72, 72), "Second Page Summary", fontsize=14)
+    doc.save(str(src_pdf))
+    doc.close()
+
+    full_docx = tmp_path / "layout_sample.docx"
+    msg = pdf_engine.pdf_to_word(str(src_pdf), str(full_docx))
+    assert full_docx.exists()
+    assert "2 page(s)" in msg
+
+    wd = docx.Document(str(full_docx))
+    all_text = "\n".join(
+        [p.text for p in wd.paragraphs]
+        + [cell.text for tbl in wd.tables for row in tbl.rows for cell in row.cells]
+    )
+    assert "Quarterly Report Title" in all_text
+    assert "This paragraph preserves font layout." in all_text
+    assert "Table Cell Value" in all_text
+    assert "Second Page Summary" in all_text
+    assert len(wd.tables) >= 1
+    assert len(wd.inline_shapes) >= 1
+
+    # 2. Page range conversion ("2" only)
+    p2_docx = tmp_path / "page2_only.docx"
+    msg_p2 = pdf_engine.pdf_to_word(str(src_pdf), str(p2_docx), page_spec="2")
+    assert p2_docx.exists()
+    assert "1 page(s)" in msg_p2
+    wd2 = docx.Document(str(p2_docx))
+    p2_text = "\n".join(p.text for p in wd2.paragraphs)
+    assert "Second Page Summary" in p2_text
+    assert "Quarterly Report Title" not in p2_text
+
+    # 3. Scanned image-only PDF with OCR fallback enabled
+    scan_im = Image.new("RGB", (900, 300), "white")
+    draw = ImageDraw.Draw(scan_im)
+    draw.text((40, 60), "Scanned Report 2026", fill="black", font_size=36)
+    scan_pdf = tmp_path / "scanned.pdf"
+    scan_im.save(scan_pdf, "PDF")
+
+    ocr_docx = tmp_path / "scanned_ocr.docx"
+    ocr_msg = pdf_engine.pdf_to_word(str(scan_pdf), str(ocr_docx), use_ocr_if_scanned=True)
+    assert ocr_docx.exists()
+    assert "with OCR" in ocr_msg
+    wd_ocr = docx.Document(str(ocr_docx))
+    ocr_text = "\n".join(p.text for p in wd_ocr.paragraphs)
+    assert "Scanned" in ocr_text and "Report" in ocr_text
+
+
 def test_utilities_checksum_duplicates_qr(sample_media):
     d = sample_media["dir"]
     f1 = d / "a.bin"
@@ -267,6 +334,8 @@ def test_mainwindow_instantiates(qtbot):
     win.navigate_to("archive")
     win.navigate_to("converter")
     win.navigate_to("pdf")
+    tab_titles = [win._pdf_view.tabs.tabText(i) for i in range(win._pdf_view.tabs.count())]
+    assert "PDF → Word (.docx)" in tab_titles
     win.navigate_to("file_manager")
     win.navigate_to("utilities")
     win.navigate_to("queue")

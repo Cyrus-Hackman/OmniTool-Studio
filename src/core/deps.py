@@ -79,6 +79,8 @@ def run_all_checks() -> Dict[str, DepStatus]:
         ("py7zr", "py7zr"),
         ("pypdf", "pypdf"),
         ("fitz", "PyMuPDF"),
+        ("pdf2docx", "pdf2docx"),
+        ("docx", "python-docx"),
         ("pytesseract", "pytesseract"),
         ("qrcode", "qrcode"),
         ("magic", "python-magic"),

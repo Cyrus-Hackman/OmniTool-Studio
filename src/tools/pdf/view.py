@@ -34,7 +34,7 @@ class PdfToolsView(QWidget):
 
         root.addWidget(SectionHeader(
             "PDF & Document Tools",
-            "Merge, split, extract pages, compress, rotate, convert images to PDF, inspect metadata, and extract or OCR text.",
+            "Merge, split, extract pages, compress, rotate, convert images to PDF, convert PDF to Word (.docx), inspect metadata, and extract or OCR text.",
         ))
 
         self.tabs = QTabWidget()
@@ -42,6 +42,7 @@ class PdfToolsView(QWidget):
         self.tabs.addTab(self._build_split_extract_tab(), "Split / Extract / Rotate")
         self.tabs.addTab(self._build_compress_tab(), "Compress PDF")
         self.tabs.addTab(self._build_img2pdf_tab(), "Images → PDF")
+        self.tabs.addTab(self._build_pdf2word_tab(), "PDF → Word (.docx)")
         self.tabs.addTab(self._build_text_meta_tab(), "Text, OCR & Metadata")
         root.addWidget(self.tabs, 1)
 
@@ -357,7 +358,123 @@ class PdfToolsView(QWidget):
         except Exception as exc:
             ToastBus.notify(str(exc), "error")
 
-    # ---- Tab 5: Extract Text, OCR & Metadata ----
+    # ---- Tab 5: PDF to Word (.docx) ----
+    def _build_pdf2word_tab(self) -> QWidget:
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(16, 16, 16, 16)
+        lay.setSpacing(12)
+
+        self._pw_path = ""
+        self._pw_drop = DropZone(
+            "Drop a PDF file to convert to a layout-preserved Word (.docx) document",
+            SUPPORTED_PDF,
+        )
+        self._pw_drop.files_dropped.connect(self._on_pw_drop)
+        lay.addWidget(self._pw_drop)
+
+        self._pw_info = QLabel("PDF Info: —")
+        self._pw_info.setStyleSheet("color: #94A3B8;")
+        lay.addWidget(self._pw_info)
+
+        self._pw_scan_warn = QLabel("")
+        self._pw_scan_warn.setStyleSheet("color: #F59E0B; font-weight: 600;")
+        self._pw_scan_warn.setWordWrap(True)
+        self._pw_scan_warn.setVisible(False)
+        lay.addWidget(self._pw_scan_warn)
+
+        form = QFormLayout()
+        self._pw_pages = QLineEdit("all")
+        self._pw_pages.setPlaceholderText("all or e.g. 1,3,5-8")
+        form.addRow("Pages ('all' or 1,3-5):", self._pw_pages)
+
+        self._pw_name = QLineEdit("")
+        self._pw_name.setPlaceholderText("Auto (<filename>.docx)")
+        form.addRow("Output Filename:", self._pw_name)
+        lay.addLayout(form)
+
+        self._pw_ocr_cb = QCheckBox(
+            "Run offline Tesseract OCR if PDF is scanned (makes scanned text editable)"
+        )
+        lay.addWidget(self._pw_ocr_cb)
+
+        self._pw_outdir = FilePickerRow("Output Folder:", is_dir=True)
+        lay.addWidget(self._pw_outdir)
+
+        hint = QLabel(
+            "Preserves document layout including headings, paragraphs, fonts, colors, tables, borders, columns, and embedded images."
+        )
+        hint.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch()
+        b_go = QPushButton("Convert to Word (.docx)")
+        b_go.setObjectName("PrimaryBtn")
+        b_go.clicked.connect(self._run_pdf2word)
+        btn_row.addWidget(b_go)
+        lay.addLayout(btn_row)
+        lay.addStretch()
+        return w
+
+    def _on_pw_drop(self, paths: List[str]):
+        self._pw_path = paths[0]
+        try:
+            info = pdf_engine.inspect_pdf(self._pw_path)
+            self._pw_drop.set_text(f"Loaded: {info['name']}")
+            self._pw_name.setText(f"{Path(self._pw_path).stem}.docx")
+            self._pw_info.setText(
+                f"Pages: {info['pages']} | Size: {humanize.naturalsize(info['size_bytes'], binary=True)} | "
+                f"{'Scanned (image-based)' if info['likely_scanned'] else 'Contains selectable text'}"
+            )
+            if info["encrypted"]:
+                self._pw_scan_warn.setText(
+                    "⚠ This PDF is encrypted/password-protected and cannot be converted without decryption."
+                )
+                self._pw_scan_warn.setVisible(True)
+            elif info["likely_scanned"]:
+                self._pw_scan_warn.setText(
+                    "⚠ This document appears to be a scanned / image-only PDF. "
+                    "Enable the OCR option below to make its text editable in Word."
+                )
+                self._pw_scan_warn.setVisible(True)
+            else:
+                self._pw_scan_warn.setVisible(False)
+        except Exception as exc:
+            ToastBus.notify(str(exc), "error")
+
+    def _run_pdf2word(self):
+        if not self._pw_path:
+            ToastBus.notify("Select a PDF file first.", "warning")
+            return
+        try:
+            in_p = validate_input_file(self._pw_path, [".pdf"])
+            name = self._pw_name.text().strip() or f"{in_p.stem}.docx"
+            if not name.lower().endswith(".docx"):
+                name += ".docx"
+            spec = self._pw_pages.text().strip() or "all"
+            use_ocr = self._pw_ocr_cb.isChecked()
+            out_p = resolve_safe_output(
+                in_p,
+                self._pw_outdir.path(),
+                name,
+                active_outputs=self._queue.active_output_paths(),
+            )
+            self._queue.enqueue(
+                f"PDF → Word: {in_p.name}",
+                "PDF to Word",
+                str(in_p),
+                str(out_p),
+                lambda ctx, ip=str(in_p), op=str(out_p), ps=spec, ocr=use_ocr: pdf_engine.pdf_to_word(
+                    ip, op, page_spec=ps, use_ocr_if_scanned=ocr, ctx=ctx
+                ),
+            )
+            ToastBus.notify("Queued PDF → Word conversion job.", "success")
+        except Exception as exc:
+            ToastBus.notify(str(exc), "error")
+
+    # ---- Tab 6: Extract Text, OCR & Metadata ----
     def _build_text_meta_tab(self) -> QWidget:
         w = QWidget()
         lay = QVBoxLayout(w)

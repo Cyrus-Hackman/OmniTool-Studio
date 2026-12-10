@@ -31,6 +31,8 @@ a = Analysis(
         'pypdf',
         'pymupdf',
         'fitz',
+        'pdf2docx',
+        'docx',
         'pytesseract',
         'magic',
         'send2trash',
