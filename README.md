@@ -11,7 +11,7 @@
 [![PySide6](https://img.shields.io/badge/PySide6-6.x-41cd52?style=for-the-badge&logo=qt&logoColor=white)](https://doc.qt.io/qtforpython/)
 [![License](https://img.shields.io/badge/license-MIT-f59e0b?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-e11d48?style=for-the-badge)](https://github.com/Cyrus-Hackman/OmniTool-Studio/releases)
-[![Tests](https://img.shields.io/badge/tests-17%20passing-22c55e?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-18%20passing-22c55e?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
 
 <br/>
 
@@ -205,7 +205,7 @@ OmniTool-Studio/
 │       ├── views/            # Dashboard, Queue, History, Settings
 │       └── widgets/          # Card, DropZone, FilePickerRow, Toast
 └── tests/
-    └── test_engines.py       # 17 integration tests
+    └── test_engines.py       # 18 integration tests
 ```
 
 ---
@@ -218,7 +218,7 @@ QT_QPA_PLATFORM=offscreen pytest -v
 ```
 
 ```
-✅ 17 passed  ·  0 failed  ·  ~25s
+✅ 18 passed  ·  0 failed  ·  ~21s
 ```
 
 Covers: file safety, zip-slip prevention, audio / video / image / PDF / archive engines, odd-dimension & portrait video compression, true lossless & WebM video handling, processing queue, main window instantiation, EXIF orientation, concurrent Settings writes, empty output-dir fallback, and cross-platform utils.
