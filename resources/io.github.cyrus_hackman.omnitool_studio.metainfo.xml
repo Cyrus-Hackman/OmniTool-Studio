@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.cyrus_hackman.omnitool_studio</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>OmniTool Studio</name>
+  <summary>All-in-one offline media and file utility for Linux</summary>
+
+  <developer id="io.github.cyrus_hackman">
+    <name>Cyrus Hackman</name>
+  </developer>
+
+  <description>
+    <p>
+      OmniTool Studio is a fast, 100% offline, local-first desktop toolbox for
+      audio and video processing, image optimization, archive management, PDF
+      tools, and everyday file utilities — with zero accounts, cloud uploads, or
+      subscriptions required.
+    </p>
+    <ul>
+      <li>Audio Tools: waveform cutter/trimmer, compressor, converter, merger, LUFS normalizer, speed changer, silence remover, metadata editor, and microphone recorder.</li>
+      <li>Video Tools: H.264/HEVC/AV1 compressor (Visually Lossless and True Lossless modes), cutter, merger, converter, Video to GIF, rotator, resizer, screenshots, subtitles, and watermark tools.</li>
+      <li>Image Tools: before/after live preview, compress, convert, resize, crop, adjust, watermark, and strip EXIF metadata.</li>
+      <li>PDF, Archive &amp; File Tools: merge/split/OCR PDFs, ZIP/7Z/TAR archive manager, duplicate finder, checksums, batch renamer, folder size analyzer, QR generator, and processing queue.</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">omnitool-studio.desktop</launchable>
+
+  <url type="homepage">https://github.com/Cyrus-Hackman/OmniTool-Studio</url>
+  <url type="bugtracker">https://github.com/Cyrus-Hackman/OmniTool-Studio/issues</url>
+  <url type="vcs-browser">https://github.com/Cyrus-Hackman/OmniTool-Studio</url>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="1.2.0" date="2026-12-03">
+      <description>
+        <p>Video compression &amp; hardware encoder probing fixes, portrait/odd-dimension handling, WebM transform support, thread-safe Qt signals, and cross-platform compatibility.</p>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-11-30">
+      <description>
+        <p>Initial release of OmniTool Studio with 12 integrated offline media and file utility modules.</p>
+      </description>
+    </release>
+  </releases>
+</component>
