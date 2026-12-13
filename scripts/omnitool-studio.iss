@@ -15,6 +15,7 @@ DefaultGroupName=OmniTool Studio
 DisableProgramGroupPage=yes
 OutputDir=..\dist
 OutputBaseFilename=OmniToolStudio-{#AppVersion}-Setup
+LicenseFile=..\LICENSE
 SetupIconFile=..\resources\icon.ico
 UninstallDisplayIcon={app}\OmniToolStudio.exe
 Compression=lzma2

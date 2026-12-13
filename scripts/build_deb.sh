@@ -47,6 +47,7 @@ mkdir -p \
     "$STAGE_DIR/opt/omnitool-studio" \
     "$STAGE_DIR/usr/bin" \
     "$STAGE_DIR/usr/share/applications" \
+    "$STAGE_DIR/usr/share/metainfo" \
     "$STAGE_DIR/usr/share/icons/hicolor/scalable/apps" \
     "$STAGE_DIR/usr/share/icons/hicolor/256x256/apps" \
     "$STAGE_DIR/usr/share/doc/${APP_NAME_PKG}"
@@ -86,6 +87,15 @@ EOF
 chmod 644 "$STAGE_DIR/usr/share/applications/omnitool-studio.desktop"
 if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate "$STAGE_DIR/usr/share/applications/omnitool-studio.desktop"
+fi
+
+# AppStream metainfo (provides MIT license & rich metadata to GNOME/Zorin Software Center)
+METAINFO_SRC="$PROJECT_DIR/resources/io.github.cyrus_hackman.omnitool_studio.metainfo.xml"
+METAINFO_DST="$STAGE_DIR/usr/share/metainfo/io.github.cyrus_hackman.omnitool_studio.metainfo.xml"
+cp "$METAINFO_SRC" "$METAINFO_DST"
+chmod 644 "$METAINFO_DST"
+if command -v appstreamcli >/dev/null 2>&1; then
+    appstreamcli validate --no-net "$METAINFO_DST"
 fi
 
 # Install SVG icon and render a 256x256 PNG icon using QtSvg

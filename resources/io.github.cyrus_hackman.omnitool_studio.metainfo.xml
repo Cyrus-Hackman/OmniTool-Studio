@@ -35,6 +35,16 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.3.1" date="2026-12-10">
+      <description>
+        <p>High-fidelity PDF to Word (.docx) Exact Page Layout, LibreOffice, and Flowing Document conversion modes, plus MIT AppStream license metadata.</p>
+      </description>
+    </release>
+    <release version="1.3.0" date="2026-12-10">
+      <description>
+        <p>Layout-preserving PDF to Word (.docx) conversion with page-range selection and offline Tesseract OCR reconstruction.</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-03">
       <description>
         <p>Video compression &amp; hardware encoder probing fixes, portrait/odd-dimension handling, WebM transform support, thread-safe Qt signals, and cross-platform compatibility.</p>

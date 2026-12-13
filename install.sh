@@ -51,6 +51,12 @@ StartupWMClass=omnitool-studio
 EOF
 chmod +x "$APP_DIR/omnitool-studio.desktop"
 
+# 5. Install AppStream metainfo into ~/.local/share/metainfo/
+META_DIR="$HOME/.local/share/metainfo"
+mkdir -p "$META_DIR"
+cp "$PROJECT_DIR/resources/io.github.cyrus_hackman.omnitool_studio.metainfo.xml" \
+    "$META_DIR/io.github.cyrus_hackman.omnitool_studio.metainfo.xml"
+
 # Refresh desktop menu & icon caches if utilities exist
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APP_DIR" || true
