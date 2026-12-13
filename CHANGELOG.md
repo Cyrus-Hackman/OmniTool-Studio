@@ -4,6 +4,15 @@ All notable changes to **OmniTool Studio** are documented in this file.
 
 ---
 
+## [v1.3.2] — 2026-12-13
+
+### 📦 Packaging, Licensing & Software Center Metadata
+- **MIT AppStream Metainfo (`io.github.cyrus_hackman.omnitool_studio.metainfo.xml`):** Added `/usr/share/metainfo/` metadata declaring `<project_license>MIT</project_license>`, developer info, and release notes so GNOME Software / Zorin Software Center identifies the app as MIT Open Source instead of showing "Unknown License".
+- **Root `LICENSE` & Windows Installer License:** Added MIT `LICENSE` to the repository root and wired it into the Windows Inno Setup wizard (`LicenseFile=..\LICENSE`).
+- **Release Pipeline Validation:** Added `appstreamcli validate` checks to `scripts/build_deb.sh` and the GitHub Actions Linux build workflow.
+
+---
+
 ## [v1.3.1] — 2026-12-10
 
 ### 📄 High-Fidelity PDF → Word (`.docx`) Layout Modes
