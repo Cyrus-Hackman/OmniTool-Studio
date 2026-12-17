@@ -37,18 +37,34 @@ if (-not (Test-Path $ExePath)) {
 
 if ($DownloadFFmpeg) {
     Write-Host "=== Bundling FFmpeg (ffmpeg.exe / ffprobe.exe) into dist\OmniToolStudio\bin ==="
-    $FfZip = Join-Path $ProjectDir "build\ffmpeg-release-essentials.zip"
-    $FfExtract = Join-Path $ProjectDir "build\ffmpeg-tmp"
-    New-Item -ItemType Directory -Force -Path (Join-Path $ProjectDir "build") | Out-Null
-    Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $FfZip
-    if (Test-Path $FfExtract) { Remove-Item -Recurse -Force $FfExtract }
-    Expand-Archive -Path $FfZip -DestinationPath $FfExtract -Force
     $BinOut = Join-Path $DistBundle "bin"
     New-Item -ItemType Directory -Force -Path $BinOut | Out-Null
-    Get-ChildItem -Path $FfExtract -Recurse -Include "ffmpeg.exe","ffprobe.exe" | ForEach-Object {
-        Copy-Item $_.FullName -Destination $BinOut -Force
+
+    # CI installs FFmpeg with Chocolatey. Bundle the actual package binaries
+    # instead of downloading them again from an external mirror.
+    $FfmpegExe = $null
+    $FfprobeExe = $null
+    if ($env:ChocolateyInstall) {
+        $ChocoFfmpegDir = Join-Path $env:ChocolateyInstall "lib\ffmpeg"
+        $FfmpegExe = Get-ChildItem -Path $ChocoFfmpegDir -Recurse -File -Filter "ffmpeg.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $FfprobeExe = Get-ChildItem -Path $ChocoFfmpegDir -Recurse -File -Filter "ffprobe.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
     }
-    Remove-Item -Recurse -Force $FfExtract, $FfZip
+    if ($FfmpegExe -and $FfprobeExe) {
+        Copy-Item $FfmpegExe.FullName -Destination (Join-Path $BinOut "ffmpeg.exe") -Force
+        Copy-Item $FfprobeExe.FullName -Destination (Join-Path $BinOut "ffprobe.exe") -Force
+    } else {
+        Write-Host "FFmpeg package binaries not found; downloading the portable build as a fallback."
+        $FfZip = Join-Path $ProjectDir "build\ffmpeg-release-essentials.zip"
+        $FfExtract = Join-Path $ProjectDir "build\ffmpeg-tmp"
+        New-Item -ItemType Directory -Force -Path (Join-Path $ProjectDir "build") | Out-Null
+        Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $FfZip
+        if (Test-Path $FfExtract) { Remove-Item -Recurse -Force $FfExtract }
+        Expand-Archive -Path $FfZip -DestinationPath $FfExtract -Force
+        Get-ChildItem -Path $FfExtract -Recurse -Include "ffmpeg.exe","ffprobe.exe" | ForEach-Object {
+            Copy-Item $_.FullName -Destination $BinOut -Force
+        }
+        Remove-Item -Recurse -Force $FfExtract, $FfZip
+    }
 }
 
 Write-Host "=== Running Windows binary smoke test ==="
