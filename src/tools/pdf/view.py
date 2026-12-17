@@ -133,6 +133,7 @@ class PdfToolsView(QWidget):
         lay.setSpacing(12)
 
         self._ps_path = ""
+        self._ps_page_count = 0
         self._ps_drop = DropZone("Drop a PDF file to split, extract pages, or rotate", SUPPORTED_PDF)
         self._ps_drop.files_dropped.connect(self._on_ps_drop)
         lay.addWidget(self._ps_drop)
@@ -158,6 +159,33 @@ class PdfToolsView(QWidget):
         b_sp.clicked.connect(self._run_split)
         gs.addWidget(b_sp)
         lay.addWidget(g_split)
+
+        # Custom range splitting
+        g_ranges = QGroupBox("Split into Custom Page Ranges")
+        grng = QVBoxLayout(g_ranges)
+        range_row = QHBoxLayout()
+        range_row.addWidget(QLabel("Ranges (e.g. 1-5, 6-10, 11-14):"))
+        self._ps_ranges = QLineEdit()
+        self._ps_ranges.setPlaceholderText("1-5, 6-10, 11-14, 15-20")
+        self._ps_ranges.textChanged.connect(self._update_range_preview)
+        range_row.addWidget(self._ps_ranges, 1)
+        grng.addLayout(range_row)
+        self._ps_ranges_preview = QListWidget()
+        self._ps_ranges_preview.setMaximumHeight(110)
+        grng.addWidget(self._ps_ranges_preview)
+        range_options = QHBoxLayout()
+        range_options.addWidget(QLabel("If files exist:"))
+        self._ps_range_conflict = QComboBox()
+        self._ps_range_conflict.addItem("Add a suffix (2), (3)…", False)
+        self._ps_range_conflict.addItem("Overwrite existing files", True)
+        range_options.addWidget(self._ps_range_conflict)
+        range_options.addStretch()
+        self._ps_ranges_export = QPushButton("Export Ranges")
+        self._ps_ranges_export.setObjectName("PrimaryBtn")
+        self._ps_ranges_export.clicked.connect(self._run_custom_split)
+        range_options.addWidget(self._ps_ranges_export)
+        grng.addLayout(range_options)
+        lay.addWidget(g_ranges)
 
         # Extract group
         g_ext = QGroupBox("Extract Specific Pages")
@@ -195,13 +223,59 @@ class PdfToolsView(QWidget):
 
     def _on_ps_drop(self, paths: List[str]):
         self._ps_path = paths[0]
+        self._ps_page_count = 0
         try:
             info = pdf_engine.inspect_pdf(self._ps_path)
+            self._ps_page_count = info["pages"]
             self._ps_drop.set_text(f"Loaded: {info['name']}")
             self._ps_info.setText(
-                f"Pages: {info['pages']} | Size: {humanize.naturalsize(info['size_bytes'], binary=True)} | "
+                f"Total pages: {info['pages']} | Size: {humanize.naturalsize(info['size_bytes'], binary=True)} | "
                 f"{'Scanned (image-based)' if info['likely_scanned'] else 'Contains selectable text'}"
             )
+            self._update_range_preview()
+        except Exception as exc:
+            ToastBus.notify(str(exc), "error")
+
+    def _update_range_preview(self, *_):
+        self._ps_ranges_preview.clear()
+        if not self._ps_path:
+            self._ps_ranges_preview.addItem("Load a PDF to see range previews.")
+            return
+        try:
+            ranges = pdf_engine.parse_custom_page_ranges(self._ps_ranges.text(), self._ps_page_count)
+            source = Path(self._ps_path).name
+            for start, end in ranges:
+                name = pdf_engine.custom_split_filename(source, start, end)
+                self._ps_ranges_preview.addItem(f"Pages {start}–{end} ({end - start + 1} pages) → {name}")
+        except ValueError as exc:
+            self._ps_ranges_preview.addItem(str(exc))
+        except Exception as exc:
+            self._ps_ranges_preview.addItem(str(exc))
+
+    def _run_custom_split(self):
+        if not self._ps_path:
+            ToastBus.notify("Load a PDF first.", "warning")
+            return
+        try:
+            in_p = validate_input_file(self._ps_path, [".pdf"])
+            info = pdf_engine.inspect_pdf(str(in_p))
+            ranges = pdf_engine.parse_custom_page_ranges(self._ps_ranges.text(), info["pages"])
+            base_out = Path(self._ps_outdir.path()) if self._ps_outdir.path() else Settings().ensure_output_dir()
+            out_dir = base_out / f"{in_p.stem}_pages"
+            overwrite = bool(self._ps_range_conflict.currentData())
+
+            def worker(ctx):
+                files = pdf_engine.split_pdf_ranges(
+                    str(in_p), str(out_dir), ranges, overwrite=overwrite,
+                    progress=lambda pct: ctx.report(pct, "Files", "—"),
+                )
+                return f"Exported {len(files)} PDF file(s) to {out_dir}"
+
+            self._queue.enqueue(
+                f"Split {in_p.name} into {len(ranges)} ranges", "PDF Custom Range Splitter",
+                str(in_p), str(out_dir), worker,
+            )
+            ToastBus.notify(f"Queued export of {len(ranges)} page range(s).", "success")
         except Exception as exc:
             ToastBus.notify(str(exc), "error")
 

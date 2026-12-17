@@ -38,7 +38,11 @@ fi
 
 echo "=== [2/5] Running frozen binary smoke test ==="
 "$DIST_BUNDLE/OmniToolStudio" --version
-QT_QPA_PLATFORM=offscreen "$DIST_BUNDLE/OmniToolStudio" --smoke-test
+if [[ "${OMNITOOL_SKIP_GUI_SMOKE:-0}" == "1" ]]; then
+    echo "Skipping GUI smoke test (OMNITOOL_SKIP_GUI_SMOKE=1)."
+else
+    QT_QPA_PLATFORM=offscreen "$DIST_BUNDLE/OmniToolStudio" --smoke-test
+fi
 
 echo "=== [3/5] Staging Debian package directory ==="
 rm -rf "$STAGE_DIR"

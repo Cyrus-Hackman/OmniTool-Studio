@@ -1,7 +1,7 @@
 """Application-wide constants."""
 
 APP_NAME = "OmniTool Studio"
-APP_VERSION = "1.3.2"
+APP_VERSION = "1.3.3"
 APP_AUTHOR = "Cyrus Hackman"
 APP_EMAIL = "cyrusapenteng11@gmail.com"
 APP_GITHUB = "https://github.com/Cyrus-Hackman"

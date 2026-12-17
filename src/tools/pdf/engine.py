@@ -43,10 +43,92 @@ def parse_page_ranges(spec: str, max_pages: int) -> List[int]:
     return sorted(pages)
 
 
+def parse_custom_page_ranges(spec: str, max_pages: int) -> List[Tuple[int, int]]:
+    """Parse comma-separated 1-based inclusive ranges, rejecting overlaps and invalid pages."""
+    spec = (spec or "").strip()
+    if not spec:
+        raise ValueError("Enter one or more page ranges, for example 1-5, 6-10.")
+    if max_pages < 1:
+        raise ValueError("The source PDF has no pages.")
+
+    ranges: List[Tuple[int, int]] = []
+    used_pages = set()
+    for raw in spec.split(","):
+        part = raw.strip()
+        if not part:
+            raise ValueError("Page ranges cannot contain blank entries.")
+        match = re.fullmatch(r"(\d+)\s*-\s*(\d+)", part)
+        if not match:
+            raise ValueError(f"Invalid page range '{part}'. Use ranges such as 1-5, 6-10.")
+        start, end = map(int, match.groups())
+        if start < 1 or end < 1:
+            raise ValueError("Page numbers must be positive integers starting at 1.")
+        if start > end:
+            raise ValueError(f"Range {start}-{end} is reversed.")
+        if end > max_pages:
+            raise ValueError(f"Page {end} is outside the PDF page count ({max_pages}).")
+        pages = set(range(start, end + 1))
+        duplicates = sorted(used_pages & pages)
+        if duplicates:
+            raise ValueError(f"Duplicate page(s) in ranges: {', '.join(map(str, duplicates))}.")
+        used_pages.update(pages)
+        ranges.append((start, end))
+    return ranges
+
+
+def custom_split_filename(source_name: str, start: int, end: int) -> str:
+    """Build a descriptive PDF name from a source filename and inclusive range."""
+    return f"{Path(source_name).stem}-pages-{start}-{end}.pdf"
+
+
+def split_pdf_ranges(
+    input_path: str,
+    output_dir: str,
+    page_ranges: List[Tuple[int, int]],
+    overwrite: bool = False,
+    progress=None,
+) -> List[str]:
+    """Export custom 1-based inclusive ranges as separate PDFs, preserving source objects."""
+    p = validate_input_file(input_path, [".pdf"])
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    doc = fitz.open(str(p))
+    created: List[str] = []
+    try:
+        if doc.needs_pass:
+            raise ValueError("This PDF is password-protected. Unlock it before splitting.")
+        ranges = parse_custom_page_ranges(", ".join(f"{a}-{b}" for a, b in page_ranges), doc.page_count)
+        for index, (start, end) in enumerate(ranges):
+            out_path = out_dir / custom_split_filename(p.name, start, end)
+            if not overwrite:
+                base = out_path
+                suffix = 2
+                while out_path.exists():
+                    out_path = base.with_name(f"{base.stem} ({suffix}){base.suffix}")
+                    suffix += 1
+            chunk = fitz.open()
+            try:
+                chunk.insert_pdf(doc, from_page=start - 1, to_page=end - 1, links=True, annots=True)
+                metadata = doc.metadata or {}
+                if metadata:
+                    chunk.set_metadata(metadata)
+                chunk.save(str(out_path), deflate=True)
+            finally:
+                chunk.close()
+            created.append(str(out_path))
+            if progress:
+                progress((index + 1) * 100.0 / len(ranges))
+    finally:
+        doc.close()
+    return created
+
+
 def inspect_pdf(path: str) -> Dict:
     p = validate_input_file(path, [".pdf"])
     doc = fitz.open(str(p))
     try:
+        if doc.needs_pass:
+            raise ValueError("This PDF is password-protected. Unlock it before inspecting or splitting.")
         meta = doc.metadata or {}
         page_count = doc.page_count
         sample_pages = min(page_count, 5)

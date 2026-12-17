@@ -35,6 +35,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.3.3" date="2026-12-17">
+      <description>
+        <p>Custom PDF page range splitting with validation, output previews, progress reporting, and selectable overwrite behavior.</p>
+      </description>
+    </release>
     <release version="1.3.2" date="2026-12-13">
       <description>
         <p>Added MIT LICENSE file, AppStream metainfo XML for GNOME/Zorin Software Center, and Windows installer license page.</p>

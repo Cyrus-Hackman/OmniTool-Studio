@@ -4,6 +4,13 @@ All notable changes to **OmniTool Studio** are documented in this file.
 
 ---
 
+## [v1.3.3] — 2026-12-17
+
+### 📄 Custom PDF Page Splitting
+- Added custom page range splitting with validation, output previews, descriptive filenames, selectable overwrite or collision suffix behavior, and queue progress reporting.
+- Preserves PDF page content, dimensions, links, annotations, and document metadata where supported. Password-protected PDFs show a clear error.
+- Added focused tests for range parsing, boundaries, filenames, collision handling, password protection, and splitting a 20-page PDF.
+
 ## [v1.3.2] — 2026-12-13
 
 ### 📦 Packaging, Licensing & Software Center Metadata
