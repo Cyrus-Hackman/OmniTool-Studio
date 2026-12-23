@@ -46,7 +46,10 @@ def main():
     if "--smoke-test" in args:
         from src.core.deps import run_all_checks
         checks = run_all_checks()
-        missing_py = [k for k, v in checks.items() if not v.available and k not in ("ffmpeg", "ffprobe", "7z", "tesseract", "sox")]
+        missing_py = [
+            k for k, v in checks.items()
+            if not v.available and k not in ("ffmpeg", "ffprobe", "7z", "tesseract", "sox", "libreoffice")
+        ]
         if missing_py:
             print(f"SMOKE_TEST_FAIL: missing python packages: {missing_py}", file=sys.stderr)
             sys.exit(1)
