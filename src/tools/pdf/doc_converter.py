@@ -374,7 +374,7 @@ def _run_libreoffice_batch(
     out_dir: Path,
     profile_dir: Path,
     infilter: Optional[str] = None,
-    timeout: int = 180,
+    timeout: int = 90,
 ) -> subprocess.CompletedProcess:
     """Invoke LibreOffice headless on one or more files using an isolated profile directory."""
     lo_filter = _LO_FILTERS.get(target_format, target_format)
@@ -394,6 +394,7 @@ def _run_libreoffice_batch(
     logger.info("Running LibreOffice batch (%d file(s) -> %s)", len(files), target_format)
     return subprocess.run(
         cmd,
+        stdin=subprocess.DEVNULL,
         check=False,
         capture_output=True,
         text=True,
@@ -466,6 +467,11 @@ def convert_document(
     if ext in SUPPORTED_IMAGE and fmt == "pdf":
         return pdf_engine.images_to_pdf([str(in_p)], str(out_p))
 
+    # Prefer pure-Python for plain-text extraction (instant and avoids LibreOffice table->TXT hangs)
+    if fmt == "txt" and _can_use_pure_python(ext, fmt):
+        _convert_pure_python(in_p, out_p, fmt)
+        return f"Converted {in_p.name} → {out_p.name}"
+
     # Prefer LibreOffice for rich Office layout fidelity when installed (except pure .md which LO lacks)
     soffice = find_libreoffice()
     if soffice and ext != ".md":
@@ -528,7 +534,9 @@ def bulk_convert_documents(
             allowed = ", ".join(f.upper() for f in compatible_targets_for(ext)) or "none"
             result.failures.append((in_p.name, f"Incompatible target {fmt.upper()} (valid: {allowed})"))
             continue
-        if soffice and ext not in SUPPORTED_PDF and ext not in SUPPORTED_IMAGE and ext != ".md":
+        if fmt == "txt" and _can_use_pure_python(ext, fmt):
+            individual.append(in_p)
+        elif soffice and ext not in SUPPORTED_PDF and ext not in SUPPORTED_IMAGE and ext != ".md":
             lo_batch.append(in_p)
         else:
             individual.append(in_p)

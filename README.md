@@ -11,7 +11,7 @@
 [![PySide6](https://img.shields.io/badge/PySide6-6.x-41cd52?style=for-the-badge&logo=qt&logoColor=white)](https://doc.qt.io/qtforpython/)
 [![License](https://img.shields.io/badge/license-MIT-f59e0b?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-e11d48?style=for-the-badge)](https://github.com/Cyrus-Hackman/OmniTool-Studio/releases)
-[![Tests](https://img.shields.io/badge/tests-20%20passing-22c55e?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-40%20passing-22c55e?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
 
 <br/>
 
