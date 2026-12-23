@@ -1,6 +1,5 @@
 """Universal File Converter Center organized strictly by compatible format categories."""
 
-from pathlib import Path
 from typing import List
 
 from PySide6.QtWidgets import (
