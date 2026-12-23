@@ -387,6 +387,7 @@ def test_mainwindow_instantiates(qtbot):
     win.navigate_to("pdf")
     tab_titles = [win._pdf_view.tabs.tabText(i) for i in range(win._pdf_view.tabs.count())]
     assert "PDF → Word (.docx)" in tab_titles
+    assert "Convert Docs (Bulk)" in tab_titles
     win.navigate_to("file_manager")
     win.navigate_to("utilities")
     win.navigate_to("queue")

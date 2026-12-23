@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from src.core.constants import (
     APP_NAME, APP_VERSION, HEADER_HEIGHT, MIN_WINDOW_HEIGHT,
-    MIN_WINDOW_WIDTH, SIDEBAR_WIDTH,
+    MIN_WINDOW_WIDTH, SIDEBAR_WIDTH, SUPPORTED_DOCS,
 )
 from src.core.queue_manager import ProcessingQueue
 from src.core.settings import Settings
@@ -228,8 +228,13 @@ class MainWindow(QMainWindow):
             btn.style().polish(btn)
 
     def _route_from_file_manager(self, page_key: str, file_path: str):
-        self.navigate_to(page_key)
-        ToastBus.notify(f"Opened {page_key} — drop or select {Path(file_path).name}", "info")
+        subtab = 3 if (page_key == "converter" and Path(file_path).suffix.lower() in SUPPORTED_DOCS) else -1
+        self.navigate_to(page_key, subtab_index=subtab)
+        if subtab == 3 and hasattr(self._converter_view, "_doc_converter"):
+            self._converter_view._doc_converter.add_files([file_path])
+            ToastBus.notify(f"Loaded {Path(file_path).name} in Document Converter", "info")
+        else:
+            ToastBus.notify(f"Opened {page_key} — drop or select {Path(file_path).name}", "info")
 
     def _toggle_theme(self):
         cur = self._settings.get("theme", "dark")

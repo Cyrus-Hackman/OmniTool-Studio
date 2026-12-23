@@ -1,23 +1,33 @@
 """Application-wide constants."""
 
 APP_NAME = "OmniTool Studio"
-APP_VERSION = "1.3.3"
+APP_VERSION = "1.4.0"
 APP_AUTHOR = "Cyrus Hackman"
 APP_EMAIL = "cyrusapenteng11@gmail.com"
 APP_GITHUB = "https://github.com/Cyrus-Hackman"
 APP_REPO = "https://github.com/Cyrus-Hackman/OmniTool-Studio"
 APP_ID = "omnitool-studio"
 
-SUPPORTED_AUDIO = [".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a", ".opus", ".wma", ".aiff", ".ape"]
-SUPPORTED_VIDEO = [".mp4", ".mkv", ".mov", ".avi", ".webm", ".flv", ".wmv", ".m4v", ".ts", ".3gp", ".ogv"]
-SUPPORTED_IMAGE = [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".gif", ".ico", ".heic"]
-SUPPORTED_PDF   = [".pdf"]
-SUPPORTED_ARCHIVE = [".zip", ".7z", ".tar", ".gz", ".bz2", ".xz", ".rar"]
+SUPPORTED_AUDIO        = [".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a", ".opus", ".wma", ".aiff", ".ape"]
+SUPPORTED_VIDEO        = [".mp4", ".mkv", ".mov", ".avi", ".webm", ".flv", ".wmv", ".m4v", ".ts", ".3gp", ".ogv"]
+SUPPORTED_IMAGE        = [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".gif", ".ico", ".heic"]
+SUPPORTED_PDF          = [".pdf"]
+SUPPORTED_OFFICE_TEXT  = [".docx", ".doc", ".odt", ".rtf", ".txt", ".md", ".html", ".htm"]
+SUPPORTED_SPREADSHEET  = [".xlsx", ".xls", ".ods", ".csv"]
+SUPPORTED_PRESENTATION = [".pptx", ".ppt", ".odp"]
+SUPPORTED_DOCS         = (
+    SUPPORTED_PDF
+    + SUPPORTED_OFFICE_TEXT
+    + SUPPORTED_SPREADSHEET
+    + SUPPORTED_PRESENTATION
+)
+SUPPORTED_ARCHIVE      = [".zip", ".7z", ".tar", ".gz", ".bz2", ".xz", ".rar"]
 
-AUDIO_FORMATS   = ["mp3", "wav", "flac", "aac", "ogg", "m4a", "opus"]
-VIDEO_FORMATS   = ["mp4", "mkv", "mov", "avi", "webm", "flv"]
-IMAGE_FORMATS   = ["jpg", "png", "webp", "bmp", "tiff"]
-ARCHIVE_FORMATS = ["zip", "7z", "tar.gz", "tar.bz2", "tar.xz", "tar"]
+AUDIO_FORMATS       = ["mp3", "wav", "flac", "aac", "ogg", "m4a", "opus"]
+VIDEO_FORMATS       = ["mp4", "mkv", "mov", "avi", "webm", "flv"]
+IMAGE_FORMATS       = ["jpg", "png", "webp", "bmp", "tiff"]
+DOC_TARGET_FORMATS  = ["pdf", "docx", "odt", "rtf", "txt", "html", "xlsx", "ods", "csv", "pptx", "odp", "png"]
+ARCHIVE_FORMATS     = ["zip", "7z", "tar.gz", "tar.bz2", "tar.xz", "tar"]
 
 VIDEO_RESOLUTIONS = {
     "Original": None,

@@ -11,7 +11,11 @@ from PySide6.QtWidgets import (
 )
 from send2trash import send2trash
 
-from src.core.constants import SUPPORTED_ARCHIVE, SUPPORTED_AUDIO, SUPPORTED_IMAGE, SUPPORTED_PDF, SUPPORTED_VIDEO
+from src.core.constants import (
+    SUPPORTED_ARCHIVE, SUPPORTED_AUDIO, SUPPORTED_IMAGE,
+    SUPPORTED_OFFICE_TEXT, SUPPORTED_PDF, SUPPORTED_PRESENTATION,
+    SUPPORTED_SPREADSHEET, SUPPORTED_VIDEO,
+)
 from src.core.platform_utils import open_path
 from src.ui.widgets.common import SectionHeader
 from src.ui.widgets.toast import ToastBus
@@ -164,6 +168,8 @@ class FileManagerView(QWidget):
             self.open_in_tool.emit("image", str(p))
         elif ext in SUPPORTED_PDF:
             self.open_in_tool.emit("pdf", str(p))
+        elif ext in (SUPPORTED_OFFICE_TEXT + SUPPORTED_SPREADSHEET + SUPPORTED_PRESENTATION):
+            self.open_in_tool.emit("converter", str(p))
         elif ext in SUPPORTED_ARCHIVE:
             self.open_in_tool.emit("archive", str(p))
         else:

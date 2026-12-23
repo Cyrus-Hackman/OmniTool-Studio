@@ -14,7 +14,8 @@ from src.core.constants import SUPPORTED_IMAGE, SUPPORTED_PDF
 from src.core.file_safety import resolve_safe_output, validate_input_file
 from src.core.queue_manager import ProcessingQueue
 from src.core.settings import Settings
-from src.tools.pdf import engine as pdf_engine
+from src.tools.pdf import doc_converter, engine as pdf_engine
+from src.tools.pdf.doc_converter_widget import BulkDocConverterWidget
 from src.ui.widgets.common import DropZone, FilePickerRow, SectionHeader
 from src.ui.widgets.toast import ToastBus
 
@@ -27,6 +28,11 @@ class PdfToolsView(QWidget):
         self._queue = ProcessingQueue.instance()
         self._build_ui()
 
+    def select_tab(self, index: int):
+        """Switch to a specific PDF tool tab."""
+        if 0 <= index < self.tabs.count():
+            self.tabs.setCurrentIndex(index)
+
     def _build_ui(self):
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 20)
@@ -34,7 +40,7 @@ class PdfToolsView(QWidget):
 
         root.addWidget(SectionHeader(
             "PDF & Document Tools",
-            "Merge, split, extract pages, compress, rotate, convert images to PDF, convert PDF to Word (.docx), inspect metadata, and extract or OCR text.",
+            "Merge, split, extract pages, compress, rotate, convert images & Office documents in bulk, convert PDF to Word (.docx), inspect metadata, and extract or OCR text.",
         ))
 
         self.tabs = QTabWidget()
@@ -43,6 +49,8 @@ class PdfToolsView(QWidget):
         self.tabs.addTab(self._build_compress_tab(), "Compress PDF")
         self.tabs.addTab(self._build_img2pdf_tab(), "Images → PDF")
         self.tabs.addTab(self._build_pdf2word_tab(), "PDF → Word (.docx)")
+        self._bulk_doc_tab = BulkDocConverterWidget()
+        self.tabs.addTab(self._bulk_doc_tab, "Convert Docs (Bulk)")
         self.tabs.addTab(self._build_text_meta_tab(), "Text, OCR & Metadata")
         root.addWidget(self.tabs, 1)
 
@@ -432,20 +440,39 @@ class PdfToolsView(QWidget):
         except Exception as exc:
             ToastBus.notify(str(exc), "error")
 
-    # ---- Tab 5: PDF to Word (.docx) ----
+    # ---- Tab 5: PDF to Word (.docx) (Single or Bulk) ----
     def _build_pdf2word_tab(self) -> QWidget:
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(16, 16, 16, 16)
-        lay.setSpacing(12)
+        lay.setSpacing(10)
 
-        self._pw_path = ""
+        self._pw_paths: List[str] = []
         self._pw_drop = DropZone(
-            "Drop a PDF file to convert to a layout-preserved Word (.docx) document",
+            "Drop one or more PDF files to convert to layout-preserved Word (.docx) documents",
             SUPPORTED_PDF,
+            multiple=True,
         )
         self._pw_drop.files_dropped.connect(self._on_pw_drop)
         lay.addWidget(self._pw_drop)
+
+        self._pw_list = QListWidget()
+        self._pw_list.setMaximumHeight(110)
+        self._pw_list.setSelectionMode(QListWidget.ExtendedSelection)
+        lay.addWidget(self._pw_list)
+
+        list_ctrl = QHBoxLayout()
+        b_pw_rm = QPushButton("Remove Selected")
+        b_pw_rm.clicked.connect(self._pw_remove_selected)
+        b_pw_clr = QPushButton("Clear")
+        b_pw_clr.clicked.connect(self._pw_clear)
+        self._pw_count = QLabel("0 PDF(s) selected")
+        self._pw_count.setStyleSheet("color: #94A3B8; font-weight: 600;")
+        list_ctrl.addWidget(b_pw_rm)
+        list_ctrl.addWidget(b_pw_clr)
+        list_ctrl.addStretch()
+        list_ctrl.addWidget(self._pw_count)
+        lay.addLayout(list_ctrl)
 
         self._pw_info = QLabel("PDF Info: —")
         self._pw_info.setStyleSheet("color: #94A3B8;")
@@ -476,7 +503,7 @@ class PdfToolsView(QWidget):
         form.addRow("Layout Mode:", self._pw_mode)
 
         self._pw_pages = QLineEdit("all")
-        self._pw_pages.setPlaceholderText("all or e.g. 1,3,5-8")
+        self._pw_pages.setPlaceholderText("all or e.g. 1,3,5-8 (single PDF only)")
         form.addRow("Pages ('all' or 1,3-5):", self._pw_pages)
 
         self._pw_name = QLineEdit("")
@@ -494,7 +521,7 @@ class PdfToolsView(QWidget):
 
         hint = QLabel(
             "• Exact Page Layout preserves complex designs (columns, banners, tables, colors, logos) 1:1 with editable text.\n"
-            "• LibreOffice Engine converts vector shapes & frames natively when LibreOffice is installed.\n"
+            "• Drop multiple PDFs (e.g. 10+) to batch-convert them all to Word (.docx) automatically.\n"
             "• Flowing Document works best for simple single-column reports where you want continuous reflowing text."
         )
         hint.setStyleSheet("color: #94A3B8; font-size: 12px;")
@@ -503,68 +530,139 @@ class PdfToolsView(QWidget):
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()
-        b_go = QPushButton("Convert to Word (.docx)")
-        b_go.setObjectName("PrimaryBtn")
-        b_go.clicked.connect(self._run_pdf2word)
-        btn_row.addWidget(b_go)
+        self._pw_btn = QPushButton("Convert to Word (.docx)")
+        self._pw_btn.setObjectName("PrimaryBtn")
+        self._pw_btn.clicked.connect(self._run_pdf2word)
+        btn_row.addWidget(self._pw_btn)
         lay.addLayout(btn_row)
         lay.addStretch()
         return w
 
     def _on_pw_drop(self, paths: List[str]):
-        self._pw_path = paths[0]
-        try:
-            info = pdf_engine.inspect_pdf(self._pw_path)
-            self._pw_drop.set_text(f"Loaded: {info['name']}")
-            self._pw_name.setText(f"{Path(self._pw_path).stem}.docx")
+        for raw in paths:
+            p = Path(raw)
+            if p.is_file() and p.suffix.lower() == ".pdf":
+                rp = str(p.resolve())
+                if rp not in self._pw_paths:
+                    self._pw_paths.append(rp)
+                    self._pw_list.addItem(rp)
+        self._update_pw_state()
+
+    def _pw_remove_selected(self):
+        rows = sorted((self._pw_list.row(it) for it in self._pw_list.selectedItems()), reverse=True)
+        for r in rows:
+            self._pw_list.takeItem(r)
+            if 0 <= r < len(self._pw_paths):
+                self._pw_paths.pop(r)
+        self._update_pw_state()
+
+    def _pw_clear(self):
+        self._pw_paths.clear()
+        self._pw_list.clear()
+        self._update_pw_state()
+
+    def _update_pw_state(self):
+        n = len(self._pw_paths)
+        self._pw_count.setText(f"{n} PDF(s) selected")
+        if n == 0:
+            self._pw_drop.set_text("Drop one or more PDF files to convert to layout-preserved Word (.docx) documents")
+            self._pw_info.setText("PDF Info: —")
+            self._pw_scan_warn.setVisible(False)
+            self._pw_name.clear()
+            self._pw_name.setEnabled(True)
+            self._pw_pages.setEnabled(True)
+            self._pw_btn.setText("Convert to Word (.docx)")
+        elif n == 1:
+            p = self._pw_paths[0]
+            self._pw_name.setEnabled(True)
+            self._pw_pages.setEnabled(True)
+            self._pw_btn.setText("Convert to Word (.docx)")
+            try:
+                info = pdf_engine.inspect_pdf(p)
+                self._pw_drop.set_text(f"Loaded: {info['name']}")
+                self._pw_name.setText(f"{Path(p).stem}.docx")
+                self._pw_info.setText(
+                    f"Pages: {info['pages']} | Size: {humanize.naturalsize(info['size_bytes'], binary=True)} | "
+                    f"{'Scanned (image-based)' if info['likely_scanned'] else 'Contains selectable text'}"
+                )
+                if info["encrypted"]:
+                    self._pw_scan_warn.setText(
+                        "⚠ This PDF is encrypted/password-protected and cannot be converted without decryption."
+                    )
+                    self._pw_scan_warn.setVisible(True)
+                elif info["likely_scanned"]:
+                    self._pw_scan_warn.setText(
+                        "⚠ This document appears to be a scanned / image-only PDF. "
+                        "Enable the OCR option below to make its text editable in Word."
+                    )
+                    self._pw_scan_warn.setVisible(True)
+                else:
+                    self._pw_scan_warn.setVisible(False)
+            except Exception as exc:
+                ToastBus.notify(str(exc), "error")
+        else:
+            self._pw_drop.set_text(f"Loaded {n} PDF files for bulk Word (.docx) conversion")
             self._pw_info.setText(
-                f"Pages: {info['pages']} | Size: {humanize.naturalsize(info['size_bytes'], binary=True)} | "
-                f"{'Scanned (image-based)' if info['likely_scanned'] else 'Contains selectable text'}"
+                f"Bulk mode: {n} PDFs selected — all pages converted to <filename>.docx"
             )
-            if info["encrypted"]:
-                self._pw_scan_warn.setText(
-                    "⚠ This PDF is encrypted/password-protected and cannot be converted without decryption."
-                )
-                self._pw_scan_warn.setVisible(True)
-            elif info["likely_scanned"]:
-                self._pw_scan_warn.setText(
-                    "⚠ This document appears to be a scanned / image-only PDF. "
-                    "Enable the OCR option below to make its text editable in Word."
-                )
-                self._pw_scan_warn.setVisible(True)
-            else:
-                self._pw_scan_warn.setVisible(False)
-        except Exception as exc:
-            ToastBus.notify(str(exc), "error")
+            self._pw_scan_warn.setVisible(False)
+            self._pw_name.clear()
+            self._pw_name.setEnabled(False)
+            self._pw_pages.setEnabled(False)
+            self._pw_btn.setText(f"Convert {n} PDFs to Word (.docx)")
 
     def _run_pdf2word(self):
-        if not self._pw_path:
-            ToastBus.notify("Select a PDF file first.", "warning")
+        if not self._pw_paths:
+            ToastBus.notify("Select at least one PDF file first.", "warning")
             return
         try:
-            in_p = validate_input_file(self._pw_path, [".pdf"])
-            name = self._pw_name.text().strip() or f"{in_p.stem}.docx"
-            if not name.lower().endswith(".docx"):
-                name += ".docx"
-            spec = self._pw_pages.text().strip() or "all"
             use_ocr = self._pw_ocr_cb.isChecked()
             layout_mode = self._pw_mode.currentData() or "exact"
-            out_p = resolve_safe_output(
-                in_p,
-                self._pw_outdir.path(),
-                name,
-                active_outputs=self._queue.active_output_paths(),
-            )
-            self._queue.enqueue(
-                f"PDF → Word: {in_p.name}",
-                "PDF to Word",
-                str(in_p),
-                str(out_p),
-                lambda ctx, ip=str(in_p), op=str(out_p), ps=spec, ocr=use_ocr, lm=layout_mode: pdf_engine.pdf_to_word(
-                    ip, op, page_spec=ps, use_ocr_if_scanned=ocr, layout_mode=lm, ctx=ctx
-                ),
-            )
-            ToastBus.notify("Queued PDF → Word conversion job.", "success")
+
+            if len(self._pw_paths) == 1:
+                in_p = validate_input_file(self._pw_paths[0], [".pdf"])
+                name = self._pw_name.text().strip() or f"{in_p.stem}.docx"
+                if not name.lower().endswith(".docx"):
+                    name += ".docx"
+                spec = self._pw_pages.text().strip() or "all"
+                out_p = resolve_safe_output(
+                    in_p,
+                    self._pw_outdir.path(),
+                    name,
+                    active_outputs=self._queue.active_output_paths(),
+                )
+                self._queue.enqueue(
+                    f"PDF → Word: {in_p.name}",
+                    "PDF to Word",
+                    str(in_p),
+                    str(out_p),
+                    lambda ctx, ip=str(in_p), op=str(out_p), ps=spec, ocr=use_ocr, lm=layout_mode: pdf_engine.pdf_to_word(
+                        ip, op, page_spec=ps, use_ocr_if_scanned=ocr, layout_mode=lm, ctx=ctx
+                    ),
+                )
+                ToastBus.notify("Queued PDF → Word conversion job.", "success")
+            else:
+                out_dir_path = Path(self._pw_outdir.path()) if self._pw_outdir.path() else Settings().ensure_output_dir()
+                out_dir_path.mkdir(parents=True, exist_ok=True)
+                batch = list(self._pw_paths)
+
+                def _bulk_worker(ctx, paths=batch, od=str(out_dir_path), ocr=use_ocr, lm=layout_mode):
+                    res = doc_converter.bulk_convert_documents(
+                        paths, od, "docx", pdf_layout_mode=lm, use_ocr=ocr, ctx=ctx
+                    )
+                    summary = res.summary("docx")
+                    if res.succeeded == 0 and res.failures:
+                        raise RuntimeError(summary)
+                    return summary
+
+                self._queue.enqueue(
+                    f"Bulk PDF → Word ({len(batch)} files)",
+                    "PDF to Word",
+                    batch[0],
+                    str(out_dir_path),
+                    _bulk_worker,
+                )
+                ToastBus.notify(f"Queued bulk conversion of {len(batch)} PDFs → Word (.docx).", "success")
         except Exception as exc:
             ToastBus.notify(str(exc), "error")
 

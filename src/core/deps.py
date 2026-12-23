@@ -68,6 +68,13 @@ def run_all_checks() -> Dict[str, DepStatus]:
     for tool in ["ffmpeg", "ffprobe", "7z", "tesseract", "sox"]:
         checks[tool] = check_executable(tool)
 
+    # LibreOffice (optional — unlocks full Office format conversion & bulk Office -> PDF)
+    lo_bin = "soffice" if shutil.which("soffice") else "libreoffice"
+    lo_status = check_executable(lo_bin)
+    if not lo_status.available:
+        lo_status.note = "Optional: install LibreOffice for DOC/DOCX/ODT/XLSX/PPTX conversions"
+    checks["libreoffice"] = lo_status
+
     # Python packages
     py_pkgs = [
         ("PIL", "Pillow"),

@@ -10,15 +10,15 @@ from PySide6.QtWidgets import (
 
 from src.core.constants import (
     ARCHIVE_FORMATS, AUDIO_FORMATS, IMAGE_FORMATS,
-    SUPPORTED_AUDIO, SUPPORTED_IMAGE, SUPPORTED_PDF, SUPPORTED_VIDEO,
+    SUPPORTED_AUDIO, SUPPORTED_IMAGE, SUPPORTED_VIDEO,
     VIDEO_FORMATS,
 )
 from src.core.file_safety import resolve_safe_output, validate_input_file
 from src.core.queue_manager import ProcessingQueue
-from src.core.settings import Settings
 from src.tools.audio import engine as audio_engine
 from src.tools.files import archive_engine
 from src.tools.image import engine as img_engine
+from src.tools.pdf.doc_converter_widget import BulkDocConverterWidget
 from src.tools.video import engine as video_engine
 from src.ui.widgets.common import DropZone, FilePickerRow, SectionHeader
 from src.ui.widgets.toast import ToastBus
@@ -31,6 +31,11 @@ class UniversalConverterView(QWidget):
         super().__init__(parent)
         self._queue = ProcessingQueue.instance()
         self._build_ui()
+
+    def select_tab(self, index: int):
+        """Switch to a specific converter category tab."""
+        if 0 <= index < self.tabs.count():
+            self.tabs.setCurrentIndex(index)
 
     def _build_ui(self):
         root = QVBoxLayout(self)
@@ -125,98 +130,5 @@ class UniversalConverterView(QWidget):
             ToastBus.notify(f"Queued {queued} {cat.lower()} conversion job(s).", "success")
 
     def _build_doc_tab(self) -> QWidget:
-        from src.tools.pdf import engine as pdf_engine
-
-        w = QWidget()
-        lay = QVBoxLayout(w)
-        lay.setContentsMargins(16, 16, 16, 16)
-        lay.setSpacing(10)
-
-        doc_files: List[str] = []
-        drop = DropZone("Drop PDF files (to convert to Word, PNG, or text) OR Image files (to convert to PDF)", SUPPORTED_PDF + SUPPORTED_IMAGE, multiple=True)
-        list_w = QListWidget()
-        drop.files_dropped.connect(lambda ps: [doc_files.append(p) or list_w.addItem(p) for p in ps if p not in doc_files])
-        lay.addWidget(drop)
-        lay.addWidget(list_w, 1)
-
-        row = QHBoxLayout()
-        b_clr = QPushButton("Clear")
-        b_clr.clicked.connect(lambda: (doc_files.clear(), list_w.clear()))
-        row.addWidget(b_clr)
-        row.addWidget(QLabel("Conversion Mode:"))
-        mode_cb = QComboBox()
-        mode_cb.addItems([
-            "Images → Single PDF",
-            "PDF → Word Document (.docx)",
-            "PDF → PNG Pages",
-            "PDF → Plain Text (.txt)",
-        ])
-        row.addWidget(mode_cb)
-        row.addStretch()
-        lay.addLayout(row)
-
-        outdir = FilePickerRow("Output Folder:", is_dir=True)
-        lay.addWidget(outdir)
-
-        def _run_docs():
-            if not doc_files:
-                ToastBus.notify("Add files first.", "warning")
-                return
-            try:
-                mode = mode_cb.currentIndex()
-                out_dir_path = Path(outdir.path()) if outdir.path() else Settings().ensure_output_dir()
-                if mode == 0:
-                    imgs = [str(validate_input_file(f)) for f in doc_files if Path(f).suffix.lower() in SUPPORTED_IMAGE]
-                    if not imgs:
-                        ToastBus.notify("Images → PDF requires image files.", "error")
-                        return
-                    out_p = resolve_safe_output(imgs[0], out_dir_path, "converted_images.pdf", active_outputs=self._queue.active_output_paths())
-                    self._queue.enqueue(
-                        "Images → PDF", "Document Converter", imgs[0], str(out_p),
-                        lambda ctx, ims=list(imgs), op=str(out_p): pdf_engine.images_to_pdf(ims, op),
-                    )
-                elif mode == 1:
-                    pdfs = [str(validate_input_file(f, [".pdf"])) for f in doc_files if Path(f).suffix.lower() == ".pdf"]
-                    if not pdfs:
-                        ToastBus.notify("PDF → Word requires PDF files.", "error")
-                        return
-                    for pf in pdfs:
-                        out_p = resolve_safe_output(pf, out_dir_path, f"{Path(pf).stem}.docx", active_outputs=self._queue.active_output_paths())
-                        self._queue.enqueue(
-                            f"PDF → Word: {Path(pf).name}", "Document Converter", pf, str(out_p),
-                            lambda ctx, ip=pf, op=str(out_p): pdf_engine.pdf_to_word(ip, op, ctx=ctx),
-                        )
-                elif mode == 2:
-                    pdfs = [str(validate_input_file(f, [".pdf"])) for f in doc_files if Path(f).suffix.lower() == ".pdf"]
-                    if not pdfs:
-                        ToastBus.notify("PDF → PNG requires PDF files.", "error")
-                        return
-                    for pf in pdfs:
-                        dest = out_dir_path / f"{Path(pf).stem}_pages"
-                        self._queue.enqueue(
-                            f"PDF → PNG: {Path(pf).name}", "Document Converter", pf, str(dest),
-                            lambda ctx, ip=pf, dp=str(dest): pdf_engine.pdf_to_images(ip, dp),
-                        )
-                else:
-                    pdfs = [str(validate_input_file(f, [".pdf"])) for f in doc_files if Path(f).suffix.lower() == ".pdf"]
-                    if not pdfs:
-                        ToastBus.notify("PDF → Text requires PDF files.", "error")
-                        return
-                    for pf in pdfs:
-                        out_p = resolve_safe_output(pf, out_dir_path, f"{Path(pf).stem}.txt", active_outputs=self._queue.active_output_paths())
-                        self._queue.enqueue(
-                            f"PDF → TXT: {Path(pf).name}", "Document Converter", pf, str(out_p),
-                            lambda ctx, ip=pf, op=str(out_p): pdf_engine.extract_text_to_file(ip, op),
-                        )
-                ToastBus.notify("Queued document conversion job(s).", "success")
-            except Exception as exc:
-                ToastBus.notify(str(exc), "error")
-
-        btn_row = QHBoxLayout()
-        btn_row.addStretch()
-        b_go = QPushButton("Convert Documents")
-        b_go.setObjectName("PrimaryBtn")
-        b_go.clicked.connect(_run_docs)
-        btn_row.addWidget(b_go)
-        lay.addLayout(btn_row)
-        return w
+        self._doc_converter = BulkDocConverterWidget()
+        return self._doc_converter

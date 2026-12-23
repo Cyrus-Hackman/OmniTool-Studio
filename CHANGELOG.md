@@ -4,6 +4,16 @@ All notable changes to **OmniTool Studio** are documented in this file.
 
 ---
 
+## [v1.4.0] — 2026-12-23
+
+### 📄 Universal & Bulk Document Converter
+- **Multi-Format Document Conversion:** Added full conversion support across `.pdf`, `.docx`, `.doc`, `.odt`, `.rtf`, `.txt`, `.md`, `.html`, `.htm`, `.xlsx`, `.xls`, `.ods`, `.csv`, `.pptx`, `.ppt`, `.odp`, and images → PDF using explicit LibreOffice filters (avoiding CLI filter hangs) plus built-in pure-Python fallbacks (`python-docx` + PyMuPDF `Story`) when LibreOffice is not installed.
+- **Fast Bulk Conversion (10+ Docs at Once):** Added a reusable **`BulkDocConverterWidget`** shared between **Universal File Converter → Documents** and **PDF & Document Tools → Convert Docs (Bulk)** with drag-and-drop, **`+ Add Files…`**, **`+ Add Folder…`**, live count/compatibility warnings, collision-safe naming, and per-file error isolation. Compatible Office batches share a single warm LibreOffice headless profile for dramatically faster throughput.
+- **Bulk PDF → Word (`.docx`):** Upgraded the **`PDF → Word (.docx)`** tab to accept multiple PDFs at once while keeping single-file custom naming, page ranges, and OCR detection.
+- **Smart Routing & Format Safety:** Target format options dynamically show only technically valid conversions for selected files, and **File Manager** now routes Office/text documents straight into the Documents converter tab with the file preloaded.
+
+---
+
 ## [v1.3.3] — 2026-12-17
 
 ### 📄 Custom PDF Page Splitting

@@ -172,7 +172,7 @@ Installed-Size: ${INSTALLED_SIZE}
 Maintainer: Cyrus Hackman <cyrusapenteng11@gmail.com>
 Homepage: https://github.com/Cyrus-Hackman/OmniTool-Studio
 Depends: ffmpeg, sox, libsox-fmt-all, p7zip-full | 7zip, poppler-utils, qpdf, tesseract-ocr, libmagic1t64 | libmagic1, libsndfile1, libportaudio2, libgl1, libegl1, libxkbcommon-x11-0, libxcb-cursor0, libxcb-xinerama0, libxcb-icccm4, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xfixes0, libdbus-1-3, xdg-utils
-Recommends: flac, lame, vorbis-tools, opus-tools, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav
+Recommends: flac, lame, vorbis-tools, opus-tools, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav, libreoffice
 Description: All-in-one offline media and file utility for Linux
  OmniTool Studio is a fast, offline, local-first desktop utility built with
  Python 3 and PySide6 for Zorin OS, Ubuntu, and Debian-based Linux distributions.
