@@ -35,6 +35,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.4.1" date="2026-12-25">
+      <description>
+        <p>Added in-app log viewer, optional manual GitHub release update checker, SHA256SUMS.txt release checksums, and full pytest runs across Linux and Windows CI.</p>
+      </description>
+    </release>
     <release version="1.4.0" date="2026-12-23">
       <description>
         <p>Universal and bulk document converter supporting Word, ODT, RTF, TXT, Markdown, HTML, Excel, ODS, CSV, PowerPoint, ODP, PDF, and image batches with shared-profile LibreOffice batching and pure-Python fallbacks.</p>

@@ -4,6 +4,15 @@ All notable changes to **OmniTool Studio** are documented in this file.
 
 ---
 
+## [v1.4.1] — 2026-12-25
+
+### 🧰 Diagnostics, Updates & Release Pipeline
+- **In-App Log Viewer:** Added a **View Log** button in **Settings** opening a tail viewer for `omnitool.log` (last 500 lines) with **Refresh** and **Open in System App**.
+- **Optional Manual Update Checker:** Added a user-triggered **Check for Updates** button in **Settings → About OmniTool Studio** (never runs automatically, keeping the app 100% offline-first).
+- **Release Pipeline Hardening:** Updated GitHub Actions to run the **full** `pytest` suite on both Linux and Windows and publish `SHA256SUMS.txt` alongside the `.deb` and `.exe` installers.
+
+---
+
 ## [v1.4.0] — 2026-12-23
 
 ### 📄 Universal & Bulk Document Converter
