@@ -44,7 +44,7 @@ jobs:
         shell: pwsh
         run: |
           $env:QT_QPA_PLATFORM = "offscreen"
-          .venv\Scripts\python.exe -m pytest -v tests/test_engines.py
+          .venv\Scripts\python.exe -m pytest -v
 
       - name: Build Windows Setup.exe (with bundled FFmpeg)
         shell: pwsh
@@ -92,7 +92,7 @@ jobs:
       - name: Lint & run test suite
         run: |
           .venv/bin/ruff check src main.py tests --select B,F,E71,E72,E9
-          QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -v tests/test_engines.py
+          QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -v
 
       - name: Build .deb package
         run: |
@@ -121,8 +121,11 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Verify release assets
-        run: ls -lh release-assets
+      - name: Verify release assets & generate SHA256SUMS.txt
+        run: |
+          ls -lh release-assets
+          (cd release-assets && sha256sum *.deb *.exe > SHA256SUMS.txt)
+          cat release-assets/SHA256SUMS.txt
 
       - name: Extract changelog section for this tag
         id: changelog
@@ -141,6 +144,7 @@ jobs:
               f.write("|---|---|---|\n")
               f.write("| **Linux (Zorin OS / Ubuntu / Debian amd64)** | `omnitool-studio_*.deb` | `sudo apt install ./omnitool-studio_*.deb` |\n")
               f.write("| **Windows 10 / 11 (64-bit)** | `OmniToolStudio-*-Setup.exe` | Double-click to run the setup wizard |\n")
+              f.write("| **Checksums** | `SHA256SUMS.txt` | Verify with `sha256sum -c SHA256SUMS.txt` |\n")
               if notes:
                   f.write(f"\n---\n\n## What's New in {tag}\n\n{notes}\n")
           PYEOF
@@ -153,3 +157,4 @@ jobs:
           files: |
             release-assets/*.deb
             release-assets/*.exe
+            release-assets/SHA256SUMS.txt

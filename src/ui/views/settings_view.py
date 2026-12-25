@@ -1,12 +1,13 @@
 """Application Settings & Dependency Diagnostics View."""
 
 import os
+import threading
 from pathlib import Path
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView,
-    QLabel, QPushButton, QScrollArea, QSpinBox, QTableWidget,
+    QCheckBox, QComboBox, QDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView,
+    QLabel, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -16,8 +17,56 @@ from src.core.ffmpeg_runner import detect_working_hw_encoders
 from src.core.logger import get_log_file_path
 from src.core.platform_utils import open_path
 from src.core.settings import Settings
+from src.core.update_checker import check_latest_release
 from src.ui.widgets.common import FilePickerRow, SectionHeader
 from src.ui.widgets.toast import ToastBus
+
+
+class _LogViewerDialog(QDialog):
+    """Lightweight in-app viewer showing the tail of omnitool.log."""
+
+    def __init__(self, log_path: Path, parent=None):
+        super().__init__(parent)
+        self._log_path = log_path
+        self.setWindowTitle(f"Application Log — {log_path.name}")
+        self.resize(820, 480)
+        lay = QVBoxLayout(self)
+
+        path_lbl = QLabel(str(log_path))
+        path_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        path_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(path_lbl)
+
+        self._text = QPlainTextEdit()
+        self._text.setReadOnly(True)
+        self._text.setStyleSheet("font-family: monospace; font-size: 12px;")
+        lay.addWidget(self._text, 1)
+
+        btn_row = QHBoxLayout()
+        b_refresh = QPushButton("Refresh")
+        b_refresh.clicked.connect(self._reload)
+        b_open = QPushButton("Open in System App")
+        b_open.clicked.connect(lambda: open_path(self._log_path))
+        b_close = QPushButton("Close")
+        b_close.clicked.connect(self.accept)
+        btn_row.addWidget(b_refresh)
+        btn_row.addWidget(b_open)
+        btn_row.addStretch()
+        btn_row.addWidget(b_close)
+        lay.addLayout(btn_row)
+        self._reload()
+
+    def _reload(self):
+        try:
+            if not self._log_path.exists():
+                self._text.setPlainText("(Log file does not exist yet.)")
+                return
+            lines = self._log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            tail = "\n".join(lines[-500:])
+            self._text.setPlainText(tail or "(Log file is empty.)")
+            self._text.verticalScrollBar().setValue(self._text.verticalScrollBar().maximum())
+        except Exception as exc:
+            self._text.setPlainText(f"Could not read log file: {exc}")
 
 
 class SettingsView(QWidget):
@@ -25,10 +74,12 @@ class SettingsView(QWidget):
 
     theme_changed = Signal(str)
     settings_saved = Signal()   # emitted after every successful save
+    _update_check_done = Signal(object)  # UpdateCheckResult
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._settings = Settings()
+        self._update_check_done.connect(self._on_update_check_done, Qt.QueuedConnection)
         self._build_ui()
         self._load_values()
         self._refresh_deps()
@@ -111,16 +162,18 @@ class SettingsView(QWidget):
         lay.addWidget(g_proc)
 
         save_row = QHBoxLayout()
-        b_log = QPushButton("Open Application Log File")
+        b_view_log = QPushButton("View Log")
+        b_view_log.clicked.connect(self._show_log_viewer)
+        b_log = QPushButton("Open Log File")
 
         def _open_log():
             try:
                 open_path(get_log_file_path())
             except Exception as exc:
-                from src.ui.widgets.toast import ToastBus
                 ToastBus.notify(f"Could not open log file: {exc}", "error")
 
         b_log.clicked.connect(_open_log)
+        save_row.addWidget(b_view_log)
         save_row.addWidget(b_log)
         save_row.addStretch()
         b_save = QPushButton("Save Settings")
@@ -193,14 +246,24 @@ class SettingsView(QWidget):
         ga.addLayout(_link_row("🐙", "GitHub — OmniTool-Studio", APP_REPO))
 
         btn_row_about = QHBoxLayout()
+        self._check_update_btn = QPushButton("Check for Updates")
+        self._check_update_btn.setToolTip("Manually checks GitHub Releases (never runs automatically).")
+        self._check_update_btn.clicked.connect(self._start_update_check)
         b_github = QPushButton("🐙  View on GitHub")
         b_github.clicked.connect(lambda: open_path(APP_REPO))
         b_email = QPushButton("📧  Contact Developer")
         b_email.clicked.connect(lambda: open_path(f"mailto:{APP_EMAIL}"))
+        btn_row_about.addWidget(self._check_update_btn)
         btn_row_about.addWidget(b_github)
         btn_row_about.addWidget(b_email)
         btn_row_about.addStretch()
         ga.addLayout(btn_row_about)
+
+        self._update_status_lbl = QLabel("")
+        self._update_status_lbl.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        self._update_status_lbl.setOpenExternalLinks(True)
+        self._update_status_lbl.setVisible(False)
+        ga.addWidget(self._update_status_lbl)
 
         lbl_copy = QLabel(f"© 2024–2026 {APP_AUTHOR}. Released under the MIT License.")
         lbl_copy.setStyleSheet("color: #475569; font-size: 11px; margin-top: 6px;")
@@ -271,3 +334,35 @@ class SettingsView(QWidget):
             self._dep_table.setItem(r, 0, QTableWidgetItem(name))
             self._dep_table.setItem(r, 1, QTableWidgetItem("✓ Available" if st.available else "✗ Missing"))
             self._dep_table.setItem(r, 2, QTableWidgetItem(st.version or st.note or st.path))
+
+    def _show_log_viewer(self):
+        dlg = _LogViewerDialog(get_log_file_path(), self)
+        dlg.exec()
+
+    def _start_update_check(self):
+        self._check_update_btn.setEnabled(False)
+        self._update_status_lbl.setText("Checking GitHub Releases…")
+        self._update_status_lbl.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        self._update_status_lbl.setVisible(True)
+
+        def _worker():
+            res = check_latest_release(APP_VERSION)
+            self._update_check_done.emit(res)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    @Slot(object)
+    def _on_update_check_done(self, result):
+        self._check_update_btn.setEnabled(True)
+        if not result.ok:
+            self._update_status_lbl.setText(result.message)
+            self._update_status_lbl.setStyleSheet("color: #F59E0B; font-size: 12px;")
+        elif result.update_available:
+            self._update_status_lbl.setText(
+                f'{result.message} <a href="{result.release_url}" style="color:#818cf8;">Download release</a>'
+            )
+            self._update_status_lbl.setStyleSheet("color: #22C55E; font-size: 12px; font-weight: 600;")
+            ToastBus.notify(result.message, "info")
+        else:
+            self._update_status_lbl.setText(result.message)
+            self._update_status_lbl.setStyleSheet("color: #22C55E; font-size: 12px;")
