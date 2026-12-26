@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,43 +39,73 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.Deflater
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-private enum class ZipMode(val label: String) {
-    CREATE("Create ZIP"),
-    EXTRACT("Extract ZIP"),
+private enum class ArchiveMode(val label: String) {
+    CREATE_ZIP("Create ZIP"),
+    CREATE_TAR_GZ("Create TAR.GZ"),
+    BROWSE("Browse Archive"),
+    EXTRACT("Extract Safely"),
 }
 
+private fun writeTarHeader(out: java.io.OutputStream, name: String, size: Long) {
+    val header = ByteArray(512)
+    val safeName = name.take(99).toByteArray(Charsets.UTF_8)
+    safeName.copyInto(header, 0)
+    "0000644\u0000".toByteArray(Charsets.US_ASCII).copyInto(header, 100)
+    "0000000\u0000".toByteArray(Charsets.US_ASCII).copyInto(header, 108)
+    "0000000\u0000".toByteArray(Charsets.US_ASCII).copyInto(header, 116)
+    val sizeOct = "%011o\u0000".format(size).toByteArray(Charsets.US_ASCII)
+    sizeOct.copyInto(header, 124)
+    val mtimeOct = "%011o\u0000".format(System.currentTimeMillis() / 1000L).toByteArray(Charsets.US_ASCII)
+    mtimeOct.copyInto(header, 136)
+    for (i in 148 until 156) header[i] = ' '.code.toByte()
+    header[156] = '0'.code.toByte()
+    "ustar\u0000".toByteArray(Charsets.US_ASCII).copyInto(header, 257)
+    "00".toByteArray(Charsets.US_ASCII).copyInto(header, 263)
+    var sum = 0
+    for (b in header) sum += b.toInt() and 0xFF
+    val chk = "%06o\u0000 ".format(sum).toByteArray(Charsets.US_ASCII)
+    chk.copyInto(header, 148)
+    out.write(header)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ArchiveToolScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var mode by remember { mutableStateOf(ZipMode.CREATE) }
+    var mode by remember { mutableStateOf(ArchiveMode.CREATE_ZIP) }
     var fileUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var zipUri by remember { mutableStateOf<Uri?>(null) }
-    var zipName by remember { mutableStateOf("") }
+    var archiveUri by remember { mutableStateOf<Uri?>(null) }
+    var archiveName by remember { mutableStateOf("") }
     var level by remember { mutableIntStateOf(Deflater.DEFAULT_COMPRESSION) }
+    var entriesList by remember { mutableStateOf<List<String>>(emptyList()) }
 
     var busy by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
-    var outputZip by remember { mutableStateOf<File?>(null) }
+    var outputArchive by remember { mutableStateOf<File?>(null) }
+    var outputMime by remember { mutableStateOf("application/zip") }
 
     val multiPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             fileUris = uris
-            outputZip = null
+            outputArchive = null
             statusMsg = null
         }
     }
 
-    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val arcPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            zipUri = uri
-            zipName = FileUtils.getFileName(context, uri)
+            archiveUri = uri
+            archiveName = FileUtils.getFileName(context, uri)
+            entriesList = emptyList()
             statusMsg = null
         }
     }
@@ -85,182 +117,240 @@ fun ArchiveToolScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ZipMode.entries.forEach { m ->
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ArchiveMode.entries.forEach { m ->
                 FilterChip(
                     selected = mode == m,
                     onClick = {
                         mode = m
                         statusMsg = null
-                        outputZip = null
+                        outputArchive = null
                     },
                     label = { Text(m.label) },
                 )
             }
         }
 
-        if (mode == ZipMode.CREATE) {
-            SectionCard {
-                Text("Select Files to Compress", fontWeight = FontWeight.Bold)
-                Button(
-                    onClick = { multiPicker.launch(arrayOf("*/*")) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (fileUris.isEmpty()) "Choose Files" else "Change Files (${fileUris.size})")
-                }
-                Text("Compression Level")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        Deflater.BEST_SPEED to "Fast",
-                        Deflater.DEFAULT_COMPRESSION to "Balanced",
-                        Deflater.BEST_COMPRESSION to "Maximum",
-                    ).forEach { (lvl, lbl) ->
-                        FilterChip(
-                            selected = level == lvl,
-                            onClick = { level = lvl },
-                            label = { Text(lbl) },
-                        )
+        when (mode) {
+            ArchiveMode.CREATE_ZIP, ArchiveMode.CREATE_TAR_GZ -> {
+                val isTarGz = mode == ArchiveMode.CREATE_TAR_GZ
+                SectionCard {
+                    Text(if (isTarGz) "Create TAR.GZ Archive" else "Create ZIP Archive", fontWeight = FontWeight.Bold)
+                    Button(onClick = { multiPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (fileUris.isEmpty()) "Select Files" else "Change Files (${fileUris.size})")
                     }
-                }
-            }
-
-            Button(
-                onClick = {
-                    busy = true
-                    statusMsg = null
-                    isError = false
-                    scope.launch {
-                        try {
-                            val (outFile, totalIn) = withContext(Dispatchers.IO) {
-                                val dest = FileUtils.uniqueCacheFile(context, "omnitool_archive", "zip")
-                                var origBytes = 0L
-                                val usedNames = mutableSetOf<String>()
-                                ZipOutputStream(FileOutputStream(dest)).use { zos ->
-                                    zos.setLevel(level)
-                                    fileUris.forEach { uri ->
-                                        var name = FileUtils.getFileName(context, uri)
-                                        if (!usedNames.add(name)) {
-                                            val stem = name.substringBeforeLast('.', name)
-                                            val ext = name.substringAfterLast('.', "")
-                                            var idx = 1
-                                            while (!usedNames.add(if (ext.isNotEmpty()) "${stem}_$idx.$ext" else "${stem}_$idx")) {
-                                                idx++
-                                            }
-                                            name = if (ext.isNotEmpty()) "${stem}_$idx.$ext" else "${stem}_$idx"
-                                        }
-                                        zos.putNextEntry(ZipEntry(name))
-                                        context.contentResolver.openInputStream(uri)?.use { inp ->
-                                            origBytes += inp.copyTo(zos)
-                                        }
-                                        zos.closeEntry()
-                                    }
-                                }
-                                dest to origBytes
+                    if (!isTarGz) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(Deflater.BEST_SPEED to "Fast", Deflater.DEFAULT_COMPRESSION to "Balanced", Deflater.BEST_COMPRESSION to "Max").forEach { (lvl, lbl) ->
+                                FilterChip(selected = level == lvl, onClick = { level = lvl }, label = { Text(lbl) })
                             }
-                            outputZip = outFile
-                            statusMsg = "Created ${outFile.name}: ${FileUtils.formatBytes(totalIn)} → ${FileUtils.formatBytes(outFile.length())}"
-                        } catch (e: Exception) {
-                            isError = true
-                            statusMsg = "Failed: ${e.message}"
-                        } finally {
-                            busy = false
                         }
                     }
-                },
-                enabled = fileUris.isNotEmpty() && !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Create ZIP")
-            }
-        } else {
-            SectionCard {
-                Text("Select a ZIP Archive", fontWeight = FontWeight.Bold)
+                }
                 Button(
-                    onClick = { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) },
+                    onClick = {
+                        busy = true
+                        isError = false
+                        scope.launch {
+                            try {
+                                val (outFile, totalIn) = withContext(Dispatchers.IO) {
+                                    var origBytes = 0L
+                                    if (isTarGz) {
+                                        val dest = FileUtils.uniqueCacheFile(context, "omnitool_archive", "tar.gz")
+                                        GZIPOutputStream(FileOutputStream(dest)).use { gzos ->
+                                            fileUris.forEach { uri ->
+                                                val name = FileUtils.getFileName(context, uri)
+                                                val tmp = File.createTempFile("tar_in_", "", context.cacheDir)
+                                                try {
+                                                    context.contentResolver.openInputStream(uri)?.use { inp ->
+                                                        FileOutputStream(tmp).use { o -> origBytes += inp.copyTo(o) }
+                                                    }
+                                                    writeTarHeader(gzos, name, tmp.length())
+                                                    tmp.inputStream().use { it.copyTo(gzos) }
+                                                    val pad = ((512 - (tmp.length() % 512)) % 512).toInt()
+                                                    if (pad > 0) gzos.write(ByteArray(pad))
+                                                } finally {
+                                                    tmp.delete()
+                                                }
+                                            }
+                                            gzos.write(ByteArray(1024)) // TAR EOF blocks
+                                        }
+                                        dest to origBytes
+                                    } else {
+                                        val dest = FileUtils.uniqueCacheFile(context, "omnitool_archive", "zip")
+                                        val used = mutableSetOf<String>()
+                                        ZipOutputStream(FileOutputStream(dest)).use { zos ->
+                                            zos.setLevel(level)
+                                            fileUris.forEach { uri ->
+                                                var name = FileUtils.getFileName(context, uri)
+                                                if (!used.add(name)) {
+                                                    val stem = name.substringBeforeLast('.', name)
+                                                    val ext = name.substringAfterLast('.', "")
+                                                    var idx = 1
+                                                    while (!used.add(if (ext.isNotEmpty()) "${stem}_$idx.$ext" else "${stem}_$idx")) idx++
+                                                    name = if (ext.isNotEmpty()) "${stem}_$idx.$ext" else "${stem}_$idx"
+                                                }
+                                                zos.putNextEntry(ZipEntry(name))
+                                                context.contentResolver.openInputStream(uri)?.use { inp -> origBytes += inp.copyTo(zos) }
+                                                zos.closeEntry()
+                                            }
+                                        }
+                                        dest to origBytes
+                                    }
+                                }
+                                outputMime = if (isTarGz) "application/gzip" else "application/zip"
+                                outputArchive = outFile
+                                statusMsg = "Created ${outFile.name}: ${FileUtils.formatBytes(totalIn)} → ${FileUtils.formatBytes(outFile.length())}"
+                            } catch (e: Exception) {
+                                isError = true
+                                statusMsg = "Failed: ${e.message}"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = fileUris.isNotEmpty() && !busy,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(if (zipUri == null) "Choose ZIP File" else "Change: $zipName")
+                    if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text(if (isTarGz) "Create TAR.GZ" else "Create ZIP")
                 }
-                MutedCaption("Extracts files safely with Zip-Slip path validation to Downloads/OmniTool-Output.")
             }
 
-            Button(
-                onClick = {
-                    val uri = zipUri ?: return@Button
-                    busy = true
-                    statusMsg = null
-                    isError = false
-                    scope.launch {
-                        try {
-                            val count = withContext(Dispatchers.IO) {
-                                val tempDir = File(context.cacheDir, "zip_extract_${System.currentTimeMillis()}")
-                                tempDir.mkdirs()
-                                val canonicalRoot = tempDir.canonicalPath + File.separator
-                                var extracted = 0
-                                try {
+            ArchiveMode.BROWSE -> {
+                SectionCard {
+                    Text("Inspect ZIP Contents", fontWeight = FontWeight.Bold)
+                    Button(onClick = { arcPicker.launch(arrayOf("application/zip", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (archiveUri == null) "Pick ZIP Archive" else "Change: $archiveName")
+                    }
+                }
+                Button(
+                    onClick = {
+                        val uri = archiveUri ?: return@Button
+                        busy = true
+                        isError = false
+                        scope.launch {
+                            try {
+                                entriesList = withContext(Dispatchers.IO) {
+                                    val items = mutableListOf<String>()
                                     context.contentResolver.openInputStream(uri)?.use { inp ->
                                         ZipInputStream(inp).use { zis ->
-                                            var entry = zis.nextEntry
-                                            while (entry != null) {
-                                                if (!entry.isDirectory) {
-                                                    val candidate = File(tempDir, entry.name)
-                                                    if (!candidate.canonicalPath.startsWith(canonicalRoot)) {
-                                                        error("Unsafe archive path blocked: ${entry.name}")
-                                                    }
-                                                    candidate.parentFile?.mkdirs()
-                                                    FileOutputStream(candidate).use { out ->
-                                                        zis.copyTo(out)
-                                                    }
-                                                    FileUtils.saveToPublicStorage(
-                                                        context,
-                                                        candidate,
-                                                        candidate.name,
-                                                        "application/octet-stream",
-                                                        isImage = false,
-                                                    )
-                                                    extracted++
-                                                }
+                                            var e = zis.nextEntry
+                                            while (e != null) {
+                                                val prefix = if (e.isDirectory) "📁 " else "📄 "
+                                                val sz = if (e.size >= 0) " (${FileUtils.formatBytes(e.size)})" else ""
+                                                items.add("$prefix${e.name}$sz")
                                                 zis.closeEntry()
-                                                entry = zis.nextEntry
+                                                e = zis.nextEntry
                                             }
                                         }
                                     } ?: error("Could not read archive.")
-                                    extracted
-                                } finally {
-                                    tempDir.deleteRecursively()
+                                    items
                                 }
+                                statusMsg = "Found ${entriesList.size} entry/entries."
+                            } catch (e: Exception) {
+                                isError = true
+                                statusMsg = "Failed: ${e.message}"
+                            } finally {
+                                busy = false
                             }
-                            statusMsg = "Safely extracted $count file(s) to Downloads/OmniTool-Output."
-                        } catch (e: Exception) {
-                            isError = true
-                            statusMsg = "Extract failed: ${e.message}"
-                        } finally {
-                            busy = false
                         }
+                    },
+                    enabled = archiveUri != null && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("List Contents") }
+                if (entriesList.isNotEmpty()) {
+                    SectionCard {
+                        entriesList.take(100).forEach { MutedCaption(it) }
                     }
-                },
-                enabled = zipUri != null && !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Extract ZIP Safely")
+                }
+            }
+
+            ArchiveMode.EXTRACT -> {
+                SectionCard {
+                    Text("Extract ZIP or GZIP Safely", fontWeight = FontWeight.Bold)
+                    Button(onClick = { arcPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (archiveUri == null) "Pick Archive (.zip / .gz)" else "Change: $archiveName")
+                    }
+                    MutedCaption("Zip-Slip path validation blocks malicious '../' entries.")
+                }
+                Button(
+                    onClick = {
+                        val uri = archiveUri ?: return@Button
+                        busy = true
+                        isError = false
+                        scope.launch {
+                            try {
+                                val count = withContext(Dispatchers.IO) {
+                                    val tempDir = File(context.cacheDir, "arc_ext_${System.currentTimeMillis()}")
+                                    tempDir.mkdirs()
+                                    val canonicalRoot = tempDir.canonicalPath + File.separator
+                                    var extracted = 0
+                                    try {
+                                        if (archiveName.lowercase().endsWith(".gz") && !archiveName.lowercase().endsWith(".tar.gz")) {
+                                            val outName = archiveName.removeSuffix(".gz").ifBlank { "extracted_file" }
+                                            val outF = File(tempDir, outName)
+                                            context.contentResolver.openInputStream(uri)?.use { inp ->
+                                                GZIPInputStream(inp).use { gz ->
+                                                    FileOutputStream(outF).use { o -> gz.copyTo(o) }
+                                                }
+                                            }
+                                            FileUtils.saveToPublicStorage(context, outF, outF.name, "application/octet-stream", isImage = false)
+                                            extracted = 1
+                                        } else {
+                                            context.contentResolver.openInputStream(uri)?.use { inp ->
+                                                ZipInputStream(inp).use { zis ->
+                                                    var entry = zis.nextEntry
+                                                    while (entry != null) {
+                                                        if (!entry.isDirectory) {
+                                                            val candidate = File(tempDir, entry.name)
+                                                            if (!candidate.canonicalPath.startsWith(canonicalRoot)) {
+                                                                error("Unsafe archive path blocked: ${entry.name}")
+                                                            }
+                                                            candidate.parentFile?.mkdirs()
+                                                            FileOutputStream(candidate).use { o -> zis.copyTo(o) }
+                                                            FileUtils.saveToPublicStorage(context, candidate, candidate.name, "application/octet-stream", isImage = false)
+                                                            extracted++
+                                                        }
+                                                        zis.closeEntry()
+                                                        entry = zis.nextEntry
+                                                    }
+                                                }
+                                            } ?: error("Could not read archive.")
+                                        }
+                                        extracted
+                                    } finally {
+                                        tempDir.deleteRecursively()
+                                    }
+                                }
+                                statusMsg = "Safely extracted $count file(s) to Downloads/OmniTool-Output."
+                            } catch (e: Exception) {
+                                isError = true
+                                statusMsg = "Extract failed: ${e.message}"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = archiveUri != null && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Extract Safely")
+                }
             }
         }
 
         statusMsg?.let { StatusBanner(it, isError = isError) }
 
-        outputZip?.let { file ->
+        outputArchive?.let { file ->
             SectionCard {
                 Text("Archive Ready: ${file.name}", fontWeight = FontWeight.Bold)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
                             scope.launch {
                                 try {
                                     val loc = withContext(Dispatchers.IO) {
-                                        FileUtils.saveToPublicStorage(context, file, file.name, "application/zip", isImage = false)
+                                        FileUtils.saveToPublicStorage(context, file, file.name, outputMime, isImage = false)
                                     }
                                     isError = false
                                     statusMsg = "Saved to $loc"
@@ -271,15 +361,11 @@ fun ArchiveToolScreen() {
                             }
                         },
                         modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Save to Downloads")
-                    }
+                    ) { Text("Save to Downloads") }
                     OutlinedButton(
-                        onClick = { FileUtils.shareFile(context, file, "application/zip") },
+                        onClick = { FileUtils.shareFile(context, file, outputMime) },
                         modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Share")
-                    }
+                    ) { Text("Share") }
                 }
             }
         }
