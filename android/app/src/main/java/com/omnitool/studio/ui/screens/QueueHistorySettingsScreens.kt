@@ -55,7 +55,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val CURRENT_VERSION = "1.6.0"
+private const val CURRENT_VERSION = "1.7.0"
 private const val LATEST_RELEASE_API = "https://api.github.com/repos/Cyrus-Hackman/OmniTool-Studio/releases/latest"
 
 private fun isNewerVersion(remoteTag: String, localVersion: String): Boolean {

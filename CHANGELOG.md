@@ -4,6 +4,22 @@ All notable changes to **OmniTool Studio** are documented in this file.
 
 ---
 
+## [v1.7.0] — 2026-12-26
+
+### 📱 Android Feature Parity — Phases 1, 2 & 3 (`OmniToolStudio-1.7.0-Android.apk`)
+- **Phase 1 — Settings, Utilities, Images, PDF & Archives:**
+  - Enabled optional manual **GitHub Update Checker** (`android.permission.INTERNET`), **In-App Log Viewer** (`omnitool.log`), **Startup Page** & **Overwrite Policy** selectors, and **Device Codec Diagnostics** (`MediaCodecList`).
+  - Added **QR Code SVG export**, **Batch Rename Before → After preview**, and **Generic File Metadata Inspector** (MIME, exact size, magic header, SHA-256).
+  - Added **Batch Multi-Image Conversion** plus pure-Kotlin **BMP** and **ICO** encoders.
+  - Added **Multi-Range PDF Splitting** (`;`-separated ranges into named PDFs) and **Archive Repack (ZIP → TAR.GZ)**.
+- **Phase 2 — Audio & Video:**
+  - Added **WAV Waveform Visualization**, **Remove Middle Section**, **Merge WAVs**, and **Live Microphone Level Meter**.
+  - Added **Merge Compatible MP4s**, **Lossless Rotate** (orientation metadata hint), **SRT ↔ VTT Subtitle Converter**, and **Estimated Output Size** readout.
+- **Phase 3 — Universal Office OOXML Conversion:**
+  - Added pure-Kotlin **`OfficeDocEngine`** enabling **DOCX / XLSX / PPTX / TXT / MD / HTML / CSV → PDF / DOCX / HTML / TXT** and **PDF → Word (.docx)** export with zero external binaries.
+
+---
+
 ## [v1.6.0] — 2026-12-26
 
 ### 📱 Full-Feature Android App (All 12 Modules, 100% Offline)
