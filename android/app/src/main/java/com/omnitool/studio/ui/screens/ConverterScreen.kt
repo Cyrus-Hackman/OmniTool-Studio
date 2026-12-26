@@ -131,7 +131,7 @@ fun ConverterScreen(onOpenScreen: (OmniScreen) -> Unit) {
     ) {
         SectionCard {
             Text("Universal Bulk Document Converter", fontWeight = FontWeight.Bold)
-            MutedCaption("Convert DOCX, XLSX, PPTX, TXT, MD, HTML, and CSV in bulk to PDF, DOCX, HTML, or TXT — saved to Downloads/OmniTool-Output.")
+            MutedCaption("Convert DOCX, XLSX, PPTX, ODT, ODS, ODP, RTF, TXT, MD, HTML, and CSV in bulk to PDF, DOCX, HTML, or TXT.")
             Button(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (docUris.isEmpty()) "Select Documents (Multi-Select)" else "Change Documents (${docUris.size})")
             }
@@ -166,6 +166,8 @@ fun ConverterScreen(onOpenScreen: (OmniScreen) -> Unit) {
                                     "docx" -> OfficeDocEngine.extractDocxText(rawBytes)
                                     "xlsx" -> OfficeDocEngine.extractXlsxText(rawBytes)
                                     "pptx" -> OfficeDocEngine.extractPptxText(rawBytes)
+                                    "odt", "ods", "odp" -> OfficeDocEngine.extractOdfText(rawBytes)
+                                    "rtf" -> OfficeDocEngine.extractRtfText(rawBytes)
                                     "html", "htm" -> rawBytes.toString(Charsets.UTF_8)
                                         .replace(Regex("<[^>]*>"), " ")
                                         .replace(Regex("\\s+"), " ")

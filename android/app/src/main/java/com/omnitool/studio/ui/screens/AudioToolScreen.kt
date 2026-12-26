@@ -1,7 +1,10 @@
 package com.omnitool.studio.ui.screens
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -84,6 +87,11 @@ fun AudioToolScreen() {
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordFile by remember { mutableStateOf<File?>(null) }
     var micLevel by remember { mutableFloatStateOf(0f) }
+    val inputDevices = remember {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.getDevices(AudioManager.GET_DEVICES_INPUTS).toList()
+    }
+    var selectedMic by remember { mutableStateOf<AudioDeviceInfo?>(inputDevices.firstOrNull()) }
 
     var waveformPeaks by remember { mutableStateOf<FloatArray>(FloatArray(0)) }
     var mergeUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
@@ -403,7 +411,20 @@ fun AudioToolScreen() {
             AudioMode.RECORDER -> {
                 SectionCard {
                     Text("Offline Microphone Recorder", fontWeight = FontWeight.Bold)
-                    MutedCaption("Records locally to AAC (.m4a) — zero internet access.")
+                    MutedCaption("Records locally to AAC (.m4a).")
+                    if (inputDevices.size > 1) {
+                        MutedCaption("Input Microphone:")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            inputDevices.forEach { dev ->
+                                val label = dev.productName?.toString()?.ifBlank { "Mic #${dev.id}" } ?: "Mic #${dev.id}"
+                                FilterChip(
+                                    selected = selectedMic?.id == dev.id,
+                                    onClick = { selectedMic = dev },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                    }
                     if (isRecording) {
                         MutedCaption("Live Input Level")
                         LinearProgressIndicator(progress = { micLevel }, modifier = Modifier.fillMaxWidth())
@@ -430,6 +451,9 @@ fun AudioToolScreen() {
                                     mr.setAudioSamplingRate(44100)
                                     mr.setAudioEncodingBitRate(128000)
                                     mr.setOutputFile(dest.absolutePath)
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && selectedMic != null) {
+                                        runCatching { mr.setPreferredDevice(selectedMic) }
+                                    }
                                     mr.prepare()
                                     mr.start()
                                     recorder = mr

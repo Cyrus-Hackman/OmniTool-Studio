@@ -36,6 +36,12 @@ import com.omnitool.studio.util.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.Deflater
@@ -47,7 +53,10 @@ import java.util.zip.ZipOutputStream
 
 private enum class ArchiveMode(val label: String) {
     CREATE_ZIP("Create ZIP"),
-    CREATE_TAR_GZ("Create TAR.GZ"),
+    CREATE_TAR_GZ("TAR.GZ"),
+    CREATE_TAR_BZ2("TAR.BZ2"),
+    CREATE_TAR_XZ("TAR.XZ"),
+    CREATE_7Z("Create 7z"),
     BROWSE("Browse Archive"),
     EXTRACT("Extract Safely"),
     REPACK("Repack ZIP ↔ TAR.GZ"),
@@ -217,66 +226,204 @@ fun ArchiveToolScreen() {
                 }
             }
 
-            ArchiveMode.REPACK -> {
+            ArchiveMode.CREATE_TAR_BZ2, ArchiveMode.CREATE_TAR_XZ, ArchiveMode.CREATE_7Z -> {
+                val ext = when (mode) {
+                    ArchiveMode.CREATE_TAR_BZ2 -> "tar.bz2"
+                    ArchiveMode.CREATE_TAR_XZ -> "tar.xz"
+                    else -> "7z"
+                }
+                val title = "Create ${ext.uppercase()}"
                 SectionCard {
-                    Text("Repack ZIP ↔ TAR.GZ", fontWeight = FontWeight.Bold)
-                    MutedCaption("Pick a .zip archive to repack as .tar.gz with the same entries.")
-                    Button(onClick = { arcPicker.launch(arrayOf("application/zip", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (archiveUri == null) "Pick ZIP Archive" else "Change: $archiveName")
+                    Text(title, fontWeight = FontWeight.Bold)
+                    Button(onClick = { multiPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (fileUris.isEmpty()) "Select Files" else "Change Files (${fileUris.size})")
                     }
                 }
                 Button(
                     onClick = {
-                        val uri = archiveUri ?: return@Button
                         busy = true
                         isError = false
                         scope.launch {
                             try {
-                                val (outFile, entryCount) = withContext(Dispatchers.IO) {
-                                    val dest = FileUtils.uniqueCacheFile(context, "${FileUtils.safeBaseName(archiveName)}_repacked", "tar.gz")
-                                    var count = 0
-                                    GZIPOutputStream(FileOutputStream(dest)).use { gzos ->
-                                        context.contentResolver.openInputStream(uri)?.use { inp ->
-                                            ZipInputStream(inp).use { zis ->
-                                                while (true) {
-                                                    val entry = zis.nextEntry ?: break
-                                                    if (!entry.isDirectory) {
-                                                        val tmp = File.createTempFile("rpk_", "", context.cacheDir)
-                                                        try {
-                                                            FileOutputStream(tmp).use { zis.copyTo(it) }
-                                                            val safeEntryName = entry.name.replace("..", "_").trimStart('/')
-                                                            writeTarHeader(gzos, safeEntryName, tmp.length())
-                                                            tmp.inputStream().use { it.copyTo(gzos) }
-                                                            val pad = ((512 - (tmp.length() % 512)) % 512).toInt()
-                                                            if (pad > 0) gzos.write(ByteArray(pad))
-                                                            count++
-                                                        } finally {
-                                                            tmp.delete()
+                                val (outFile, totalIn) = withContext(Dispatchers.IO) {
+                                    var origBytes = 0L
+                                    val dest = FileUtils.uniqueCacheFile(context, "omnitool_archive", ext)
+                                    when (mode) {
+                                        ArchiveMode.CREATE_7Z -> {
+                                            SevenZOutputFile(dest).use { sevenZ ->
+                                                fileUris.forEach { uri ->
+                                                    val nm = FileUtils.getFileName(context, uri)
+                                                    val tmp = File.createTempFile("7z_in_", "", context.cacheDir)
+                                                    try {
+                                                        context.contentResolver.openInputStream(uri)?.use { inp ->
+                                                            FileOutputStream(tmp).use { o -> origBytes += inp.copyTo(o) }
                                                         }
+                                                        val entry = sevenZ.createArchiveEntry(tmp, nm)
+                                                        sevenZ.putArchiveEntry(entry)
+                                                        tmp.inputStream().use { inp ->
+                                                            val buf = ByteArray(16 * 1024)
+                                                            while (true) {
+                                                                val r = inp.read(buf)
+                                                                if (r <= 0) break
+                                                                sevenZ.write(buf, 0, r)
+                                                            }
+                                                        }
+                                                        sevenZ.closeArchiveEntry()
+                                                    } finally {
+                                                        tmp.delete()
                                                     }
-                                                    zis.closeEntry()
                                                 }
                                             }
                                         }
-                                        gzos.write(ByteArray(1024))
+                                        else -> {
+                                            val rawOut = FileOutputStream(dest)
+                                            val compOut = if (mode == ArchiveMode.CREATE_TAR_BZ2) {
+                                                BZip2CompressorOutputStream(rawOut)
+                                            } else {
+                                                XZCompressorOutputStream(rawOut)
+                                            }
+                                            TarArchiveOutputStream(compOut).use { tos ->
+                                                tos.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
+                                                fileUris.forEach { uri ->
+                                                    val nm = FileUtils.getFileName(context, uri)
+                                                    val tmp = File.createTempFile("tarx_", "", context.cacheDir)
+                                                    try {
+                                                        context.contentResolver.openInputStream(uri)?.use { inp ->
+                                                            FileOutputStream(tmp).use { o -> origBytes += inp.copyTo(o) }
+                                                        }
+                                                        val entry = TarArchiveEntry(tmp, nm)
+                                                        tos.putArchiveEntry(entry)
+                                                        tmp.inputStream().use { it.copyTo(tos) }
+                                                        tos.closeArchiveEntry()
+                                                    } finally {
+                                                        tmp.delete()
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
-                                    dest to count
+                                    dest to origBytes
                                 }
-                                outputMime = "application/gzip"
+                                outputMime = "application/octet-stream"
                                 outputArchive = outFile
-                                statusMsg = "Repacked $entryCount entry/entries → ${outFile.name} (${FileUtils.formatBytes(outFile.length())})"
+                                statusMsg = "Created ${outFile.name}: ${FileUtils.formatBytes(totalIn)} → ${FileUtils.formatBytes(outFile.length())}"
                             } catch (e: Exception) {
                                 isError = true
-                                statusMsg = "Repack failed: ${e.message}"
+                                statusMsg = "Failed: ${e.message}"
                             } finally {
                                 busy = false
                             }
                         }
                     },
-                    enabled = archiveUri != null && !busy,
+                    enabled = fileUris.isNotEmpty() && !busy,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Repack to TAR.GZ")
+                    if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text(title)
+                }
+            }
+
+            ArchiveMode.REPACK -> {
+                SectionCard {
+                    Text("Repack ZIP ↔ TAR.GZ", fontWeight = FontWeight.Bold)
+                    MutedCaption("Pick a .zip or .tar.gz archive to convert between formats.")
+                    Button(onClick = { arcPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (archiveUri == null) "Pick ZIP or TAR.GZ Archive" else "Change: $archiveName")
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val uri = archiveUri ?: return@Button
+                            busy = true
+                            isError = false
+                            scope.launch {
+                                try {
+                                    val (outFile, entryCount) = withContext(Dispatchers.IO) {
+                                        val dest = FileUtils.uniqueCacheFile(context, "${FileUtils.safeBaseName(archiveName)}_repacked", "tar.gz")
+                                        var count = 0
+                                        GZIPOutputStream(FileOutputStream(dest)).use { gzos ->
+                                            context.contentResolver.openInputStream(uri)?.use { inp ->
+                                                ZipInputStream(inp).use { zis ->
+                                                    while (true) {
+                                                        val entry = zis.nextEntry ?: break
+                                                        if (!entry.isDirectory) {
+                                                            val tmp = File.createTempFile("rpk_", "", context.cacheDir)
+                                                            try {
+                                                                FileOutputStream(tmp).use { zis.copyTo(it) }
+                                                                val safeEntryName = entry.name.replace("..", "_").trimStart('/')
+                                                                writeTarHeader(gzos, safeEntryName, tmp.length())
+                                                                tmp.inputStream().use { it.copyTo(gzos) }
+                                                                val pad = ((512 - (tmp.length() % 512)) % 512).toInt()
+                                                                if (pad > 0) gzos.write(ByteArray(pad))
+                                                                count++
+                                                            } finally {
+                                                                tmp.delete()
+                                                            }
+                                                        }
+                                                        zis.closeEntry()
+                                                    }
+                                                }
+                                            }
+                                            gzos.write(ByteArray(1024))
+                                        }
+                                        dest to count
+                                    }
+                                    outputMime = "application/gzip"
+                                    outputArchive = outFile
+                                    statusMsg = "Repacked $entryCount entry/entries → ${outFile.name} (${FileUtils.formatBytes(outFile.length())})"
+                                } catch (e: Exception) {
+                                    isError = true
+                                    statusMsg = "Repack failed: ${e.message}"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                        enabled = archiveUri != null && !busy,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("ZIP → TAR.GZ") }
+                    OutlinedButton(
+                        onClick = {
+                            val uri = archiveUri ?: return@OutlinedButton
+                            busy = true
+                            isError = false
+                            scope.launch {
+                                try {
+                                    val (outFile, entryCount) = withContext(Dispatchers.IO) {
+                                        val dest = FileUtils.uniqueCacheFile(context, "${FileUtils.safeBaseName(archiveName)}_repacked", "zip")
+                                        var count = 0
+                                        ZipOutputStream(FileOutputStream(dest)).use { zos ->
+                                            context.contentResolver.openInputStream(uri)?.use { inp ->
+                                                TarArchiveInputStream(GZIPInputStream(inp)).use { tis ->
+                                                    while (true) {
+                                                        val entry = tis.nextEntry ?: break
+                                                        if (!entry.isDirectory) {
+                                                            val safeName = entry.name.replace("..", "_").trimStart('/')
+                                                            zos.putNextEntry(ZipEntry(safeName))
+                                                            tis.copyTo(zos)
+                                                            zos.closeEntry()
+                                                            count++
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        dest to count
+                                    }
+                                    outputMime = "application/zip"
+                                    outputArchive = outFile
+                                    statusMsg = "Repacked $entryCount entry/entries → ${outFile.name} (${FileUtils.formatBytes(outFile.length())})"
+                                } catch (e: Exception) {
+                                    isError = true
+                                    statusMsg = "Repack failed: ${e.message}"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                        enabled = archiveUri != null && !busy,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("TAR.GZ → ZIP") }
                 }
             }
 

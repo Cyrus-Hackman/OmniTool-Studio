@@ -214,4 +214,52 @@ object OfficeDocEngine {
             put("word/document.xml", docXml)
         }
     }
+
+    /** Extract text from OpenDocument files (.odt, .ods, .odp) by parsing content.xml. */
+    fun extractOdfText(bytes: ByteArray): String {
+        val entries = readZipEntries(bytes)
+        val contentXml = entries["content.xml"] ?: error("Invalid OpenDocument file: missing content.xml")
+        val parser = Xml.newPullParser()
+        parser.setInput(ByteArrayInputStream(contentXml), "UTF-8")
+        val out = StringBuilder()
+        var inText = false
+        var ev = parser.eventType
+        while (ev != XmlPullParser.END_DOCUMENT) {
+            when (ev) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    "p", "h" -> inText = true
+                    "tab" -> if (inText) out.append("\t")
+                    "line-break" -> if (inText) out.append("\n")
+                }
+                XmlPullParser.TEXT -> if (inText) out.append(parser.text)
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "p", "h" -> {
+                        inText = false
+                        out.append("\n")
+                    }
+                    "table-cell" -> out.append("\t")
+                    "table-row" -> out.append("\n")
+                }
+            }
+            ev = parser.next()
+        }
+        return out.toString().trimEnd()
+    }
+
+    /** Extract readable plain text from an RTF document (pure-Kotlin control-word stripper). */
+    fun extractRtfText(bytes: ByteArray): String {
+        val raw = bytes.toString(Charsets.ISO_8859_1)
+        val cleaned = raw
+            .replace(Regex("\\{\\\\\\*[^{}]*\\}"), "")
+            .replace(Regex("\\\\par[d]?\\b ?"), "\n")
+            .replace(Regex("\\\\tab\\b ?"), "\t")
+            .replace(Regex("\\\\'([0-9a-fA-F]{2})")) { m ->
+                m.groupValues[1].toInt(16).toChar().toString()
+            }
+            .replace(Regex("\\\\[a-zA-Z]+-?\\d* ?"), "")
+            .replace("{", "")
+            .replace("}", "")
+            .replace("\\", "")
+        return cleaned.lines().joinToString("\n") { it.trimEnd() }.trim()
+    }
 }

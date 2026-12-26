@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +40,7 @@ import com.omnitool.studio.ui.components.StatusBanner
 import com.omnitool.studio.util.FileUtils
 import com.omnitool.studio.util.MediaEngine
 import com.omnitool.studio.util.MediaMeta
+import com.omnitool.studio.util.VideoTransformerHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,6 +48,7 @@ import java.io.File
 
 private enum class VideoMode(val label: String) {
     CUT("Cut / Trim"),
+    COMPRESS("Compress / Resize"),
     MERGE("Merge MP4s"),
     ROTATE("Rotate"),
     GIF("Video → GIF"),
@@ -73,6 +77,10 @@ fun VideoToolScreen() {
     var mergeUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var subtitleUri by remember { mutableStateOf<Uri?>(null) }
     var subtitleName by remember { mutableStateOf("") }
+    var targetHeight by remember { mutableStateOf<Int?>(720) }
+    var useHevc by remember { mutableStateOf(false) }
+    var watermarkText by remember { mutableStateOf("") }
+    var removeAudio by remember { mutableStateOf(false) }
 
     var busy by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
@@ -141,6 +149,68 @@ fun VideoToolScreen() {
         }
 
         when (mode) {
+            VideoMode.COMPRESS -> {
+                SectionCard {
+                    Text("Hardware Transcode, Resize & Watermark (Media3)", fontWeight = FontWeight.Bold)
+                    Text("Resolution")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(null to "Original", 1080 to "1080p", 720 to "720p", 480 to "480p").forEach { (h, lbl) ->
+                            FilterChip(selected = targetHeight == h, onClick = { targetHeight = h }, label = { Text(lbl) })
+                        }
+                    }
+                    Text("Video Codec")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !useHevc, onClick = { useHevc = false }, label = { Text("H.264 (Best Compat)") })
+                        FilterChip(selected = useHevc, onClick = { useHevc = true }, label = { Text("H.265 / HEVC") })
+                    }
+                    OutlinedTextField(
+                        value = watermarkText,
+                        onValueChange = { watermarkText = it },
+                        label = { Text("Optional Watermark Text") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    Row {
+                        Checkbox(checked = removeAudio, onCheckedChange = { removeAudio = it })
+                        Text("Mute / remove audio track", modifier = Modifier.padding(top = 12.dp))
+                    }
+                }
+                Button(
+                    onClick = {
+                        val uri = videoUri ?: return@Button
+                        busy = true
+                        isError = false
+                        val origSize = FileUtils.getFileSize(context, uri)
+                        val codecLbl = if (useHevc) "HEVC" else "H.264"
+                        ProcessingQueue.enqueue(context, "Compress $videoName ($codecLbl)", "Video Compress", videoName, "video/mp4") { onProgress ->
+                            onProgress(0.1f)
+                            val dest = FileUtils.uniqueCacheFile(context, "${FileUtils.safeBaseName(videoName)}_${codecLbl.lowercase()}", "mp4")
+                            VideoTransformerHelper.transcodeVideo(
+                                context = context,
+                                inputUri = uri,
+                                outputFile = dest,
+                                targetHeight = targetHeight,
+                                useHevc = useHevc,
+                                watermarkText = watermarkText,
+                                removeAudio = removeAudio,
+                            )
+                            outputMime = "video/mp4"
+                            outputIsImage = false
+                            outputFile = dest
+                            val msg = "Compressed ($codecLbl): ${FileUtils.formatBytes(origSize)} → ${FileUtils.formatBytes(dest.length())}"
+                            statusMsg = msg
+                            busy = false
+                            msg to dest
+                        }
+                        statusMsg = "Transcoding with hardware Media3 Transformer…"
+                    },
+                    enabled = videoUri != null && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Compress & Export MP4")
+                }
+            }
+
             VideoMode.CUT -> {
                 meta?.let { info ->
                     val maxSec = (info.durationMs / 1000f).coerceAtLeast(1f)

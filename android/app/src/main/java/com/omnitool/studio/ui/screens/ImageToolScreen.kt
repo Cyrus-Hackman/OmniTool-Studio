@@ -53,6 +53,7 @@ import com.omnitool.studio.ui.components.MutedCaption
 import com.omnitool.studio.ui.components.SectionCard
 import com.omnitool.studio.ui.components.StatusBanner
 import com.omnitool.studio.util.FileUtils
+import com.omnitool.studio.util.SimpleGifEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,6 +67,16 @@ private enum class ImgFormat(val label: String, val ext: String, val mime: Strin
     PNG("PNG", "png", "image/png"),
     BMP("BMP", "bmp", "image/bmp"),
     ICO("ICO", "ico", "image/x-icon"),
+    GIF("GIF", "gif", "image/gif"),
+}
+
+private fun writeGif(bitmap: Bitmap, dest: File) {
+    FileOutputStream(dest).use { out ->
+        val encoder = SimpleGifEncoder(out)
+        encoder.start(bitmap.width, bitmap.height)
+        encoder.addFrame(bitmap, 10)
+        encoder.finish()
+    }
 }
 
 private fun writeBmp(bitmap: Bitmap, dest: File) {
@@ -440,6 +451,7 @@ fun ImageToolScreen() {
                     when (format) {
                         ImgFormat.BMP -> writeBmp(working, dest)
                         ImgFormat.ICO -> writeIco(working, dest)
+                        ImgFormat.GIF -> writeGif(working, dest)
                         else -> {
                             val cf = when (format) {
                                 ImgFormat.JPEG -> Bitmap.CompressFormat.JPEG
@@ -503,6 +515,7 @@ fun ImageToolScreen() {
                                 when (format) {
                                     ImgFormat.BMP -> writeBmp(scaled, dest)
                                     ImgFormat.ICO -> writeIco(scaled, dest)
+                                    ImgFormat.GIF -> writeGif(scaled, dest)
                                     else -> {
                                         val cf = when (format) {
                                             ImgFormat.JPEG -> Bitmap.CompressFormat.JPEG
