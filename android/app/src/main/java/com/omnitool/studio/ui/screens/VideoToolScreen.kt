@@ -45,8 +45,11 @@ import java.io.File
 
 private enum class VideoMode(val label: String) {
     CUT("Cut / Trim"),
+    MERGE("Merge MP4s"),
+    ROTATE("Rotate"),
     GIF("Video → GIF"),
     FRAME("Frame & Sheet"),
+    SUBTITLES("SRT ↔ VTT"),
     EXTRACT_AUDIO("Extract Audio"),
     INFO("Metadata"),
 }
@@ -66,6 +69,10 @@ fun VideoToolScreen() {
     var endSec by remember { mutableFloatStateOf(5f) }
     var gifWidth by remember { mutableIntStateOf(320) }
     var gifFps by remember { mutableIntStateOf(6) }
+    var rotateDeg by remember { mutableIntStateOf(90) }
+    var mergeUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var subtitleUri by remember { mutableStateOf<Uri?>(null) }
+    var subtitleName by remember { mutableStateOf("") }
 
     var busy by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
@@ -73,6 +80,23 @@ fun VideoToolScreen() {
     var outputFile by remember { mutableStateOf<File?>(null) }
     var outputMime by remember { mutableStateOf("video/mp4") }
     var outputIsImage by remember { mutableStateOf(false) }
+
+    val mergePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            mergeUris = uris
+            statusMsg = "Selected ${uris.size} video(s) to merge."
+            isError = false
+        }
+    }
+
+    val subPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            subtitleUri = uri
+            subtitleName = FileUtils.getFileName(context, uri)
+            statusMsg = null
+            outputFile = null
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -120,8 +144,10 @@ fun VideoToolScreen() {
             VideoMode.CUT -> {
                 meta?.let { info ->
                     val maxSec = (info.durationMs / 1000f).coerceAtLeast(1f)
+                    val estBytes = MediaEngine.estimateVideoBytes(info.bitrateBps, ((endSec - startSec) * 1000).toLong())
                     SectionCard {
                         Text("Lossless Stream-Copy Trim", fontWeight = FontWeight.Bold)
+                        if (estBytes > 0L) MutedCaption("Estimated output: ~${FileUtils.formatBytes(estBytes)}")
                         Text("Start: ${"%.1f".format(startSec)}s")
                         Slider(value = startSec, onValueChange = { startSec = it.coerceAtMost(endSec - 0.5f).coerceAtLeast(0f) }, valueRange = 0f..maxSec)
                         Text("End: ${"%.1f".format(endSec)}s")
@@ -150,6 +176,130 @@ fun VideoToolScreen() {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Cut & Export Video")
+                }
+            }
+
+            VideoMode.MERGE -> {
+                SectionCard {
+                    Text("Merge Compatible MP4 Videos", fontWeight = FontWeight.Bold)
+                    MutedCaption("Concatenates videos with matching codec/resolution losslessly.")
+                    Button(onClick = { mergePicker.launch(arrayOf("video/mp4", "video/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (mergeUris.isEmpty()) "Select MP4 Videos" else "Selected (${mergeUris.size})")
+                    }
+                }
+                Button(
+                    onClick = {
+                        busy = true
+                        isError = false
+                        ProcessingQueue.enqueue(context, "Merge ${mergeUris.size} videos", "Video Merger", "${mergeUris.size} files", "video/mp4") { onProgress ->
+                            val dest = FileUtils.uniqueCacheFile(context, "omnitool_merged", "mp4")
+                            MediaEngine.mergeMp4Videos(context, mergeUris, dest, onProgress)
+                            outputMime = "video/mp4"
+                            outputIsImage = false
+                            outputFile = dest
+                            val msg = "Merged ${mergeUris.size} video(s) → ${dest.name} (${FileUtils.formatBytes(dest.length())})"
+                            statusMsg = msg
+                            busy = false
+                            msg to dest
+                        }
+                        statusMsg = "Merging videos in background queue…"
+                    },
+                    enabled = mergeUris.size >= 2 && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Merge Videos")
+                }
+            }
+
+            VideoMode.ROTATE -> {
+                SectionCard {
+                    Text("Lossless Rotate (Orientation Hint)", fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0, 90, 180, 270).forEach { deg ->
+                            FilterChip(selected = rotateDeg == deg, onClick = { rotateDeg = deg }, label = { Text("${deg}°") })
+                        }
+                    }
+                    MutedCaption("Updates MP4 orientation metadata without re-encoding.")
+                }
+                Button(
+                    onClick = {
+                        val uri = videoUri ?: return@Button
+                        busy = true
+                        isError = false
+                        ProcessingQueue.enqueue(context, "Rotate $videoName (${rotateDeg}°)", "Video Rotate", videoName, "video/mp4") { onProgress ->
+                            val dest = FileUtils.uniqueCacheFile(context, "${FileUtils.safeBaseName(videoName)}_rot$rotateDeg", "mp4")
+                            MediaEngine.rotateVideoLossless(context, uri, dest, rotateDeg, onProgress)
+                            outputMime = "video/mp4"
+                            outputIsImage = false
+                            outputFile = dest
+                            val msg = "Rotated ${rotateDeg}° → ${dest.name} (${FileUtils.formatBytes(dest.length())})"
+                            statusMsg = msg
+                            busy = false
+                            msg to dest
+                        }
+                        statusMsg = "Rotating in background queue…"
+                    },
+                    enabled = videoUri != null && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Rotate Video")
+                }
+            }
+
+            VideoMode.SUBTITLES -> {
+                SectionCard {
+                    Text("Subtitle Converter (SRT ↔ VTT)", fontWeight = FontWeight.Bold)
+                    Button(onClick = { subPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (subtitleUri == null) "Pick .srt or .vtt File" else "Change: $subtitleName")
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val uri = subtitleUri ?: return@Button
+                            scope.launch {
+                                try {
+                                    val dest = withContext(Dispatchers.IO) {
+                                        val txt = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Could not read file.")
+                                        FileUtils.uniqueCacheFile(context, FileUtils.safeBaseName(subtitleName), "vtt").also { it.writeText(MediaEngine.srtToVtt(txt)) }
+                                    }
+                                    outputMime = "text/vtt"
+                                    outputIsImage = false
+                                    outputFile = dest
+                                    isError = false
+                                    statusMsg = "Converted → ${dest.name}"
+                                } catch (e: Exception) {
+                                    isError = true
+                                    statusMsg = "Failed: ${e.message}"
+                                }
+                            }
+                        },
+                        enabled = subtitleUri != null,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("To VTT") }
+                    OutlinedButton(
+                        onClick = {
+                            val uri = subtitleUri ?: return@OutlinedButton
+                            scope.launch {
+                                try {
+                                    val dest = withContext(Dispatchers.IO) {
+                                        val txt = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Could not read file.")
+                                        FileUtils.uniqueCacheFile(context, FileUtils.safeBaseName(subtitleName), "srt").also { it.writeText(MediaEngine.vttToSrt(txt)) }
+                                    }
+                                    outputMime = "application/x-subrip"
+                                    outputIsImage = false
+                                    outputFile = dest
+                                    isError = false
+                                    statusMsg = "Converted → ${dest.name}"
+                                } catch (e: Exception) {
+                                    isError = true
+                                    statusMsg = "Failed: ${e.message}"
+                                }
+                            }
+                        },
+                        enabled = subtitleUri != null,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("To SRT") }
                 }
             }
 

@@ -396,4 +396,267 @@ object MediaEngine {
         outBuf.asShortBuffer().put(outSamples)
         return outBuf.array()
     }
+
+    private data class ParsedWav(val channels: Int, val sampleRate: Int, val samples: ShortArray)
+
+    private fun parsePcm16Wav(inputBytes: ByteArray): ParsedWav {
+        if (inputBytes.size < 44) error("File is not a valid 16-bit PCM WAV.")
+        if (String(inputBytes, 0, 4, Charsets.US_ASCII) != "RIFF") error("Only uncompressed PCM .wav files are supported.")
+        val header = ByteBuffer.wrap(inputBytes, 0, 44).order(ByteOrder.LITTLE_ENDIAN)
+        val channels = header.getShort(22).toInt()
+        val sampleRate = header.getInt(24)
+        val bitsPerSample = header.getShort(34).toInt()
+        if (bitsPerSample != 16 || channels < 1) error("Only 16-bit PCM WAV files are supported.")
+        var offset = 12
+        var dataSize = 0
+        while (offset + 8 <= inputBytes.size) {
+            val chunkId = String(inputBytes, offset, 4, Charsets.US_ASCII)
+            val chunkSize = ByteBuffer.wrap(inputBytes, offset + 4, 4).order(ByteOrder.LITTLE_ENDIAN).int
+            if (chunkId == "data") {
+                offset += 8
+                dataSize = min(chunkSize, inputBytes.size - offset)
+                break
+            }
+            offset += 8 + chunkSize
+        }
+        if (dataSize <= 0) error("No PCM data chunk found in WAV.")
+        val samples = ShortArray(dataSize / 2)
+        ByteBuffer.wrap(inputBytes, offset, dataSize).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
+        return ParsedWav(channels, sampleRate, samples)
+    }
+
+    private fun buildPcm16Wav(channels: Int, sampleRate: Int, samples: ShortArray): ByteArray {
+        val outDataBytes = samples.size * 2
+        val outBuf = ByteBuffer.allocate(44 + outDataBytes).order(ByteOrder.LITTLE_ENDIAN)
+        outBuf.put("RIFF".toByteArray(Charsets.US_ASCII))
+        outBuf.putInt(36 + outDataBytes)
+        outBuf.put("WAVE".toByteArray(Charsets.US_ASCII))
+        outBuf.put("fmt ".toByteArray(Charsets.US_ASCII))
+        outBuf.putInt(16)
+        outBuf.putShort(1)
+        outBuf.putShort(channels.toShort())
+        outBuf.putInt(sampleRate)
+        outBuf.putInt(sampleRate * channels * 2)
+        outBuf.putShort((channels * 2).toShort())
+        outBuf.putShort(16)
+        outBuf.put("data".toByteArray(Charsets.US_ASCII))
+        outBuf.putInt(outDataBytes)
+        outBuf.asShortBuffer().put(samples)
+        return outBuf.array()
+    }
+
+    /** Compute normalized waveform peak bars (0..1) from a 16-bit PCM WAV file. */
+    fun computeWavWaveform(inputBytes: ByteArray, bars: Int = 64): FloatArray {
+        val wav = parsePcm16Wav(inputBytes)
+        val total = wav.samples.size
+        if (total == 0 || bars <= 0) return FloatArray(0)
+        val step = max(1, total / bars)
+        val peaks = FloatArray(bars)
+        var maxPeak = 1f
+        for (b in 0 until bars) {
+            val s = b * step
+            val e = min(total, s + step)
+            var p = 0
+            for (i in s until e) {
+                val a = abs(wav.samples[i].toInt())
+                if (a > p) p = a
+            }
+            peaks[b] = p.toFloat()
+            if (peaks[b] > maxPeak) maxPeak = peaks[b]
+        }
+        for (b in peaks.indices) peaks[b] = (peaks[b] / maxPeak).coerceIn(0.05f, 1f)
+        return peaks
+    }
+
+    /** Remove a middle time section [cutStartSec..cutEndSec] from a 16-bit PCM WAV. */
+    fun removeMiddleWav(inputBytes: ByteArray, cutStartSec: Float, cutEndSec: Float): ByteArray {
+        val wav = parsePcm16Wav(inputBytes)
+        val frames = wav.samples.size / wav.channels
+        val startF = (cutStartSec * wav.sampleRate).roundToInt().coerceIn(0, frames)
+        val endF = (cutEndSec * wav.sampleRate).roundToInt().coerceIn(startF, frames)
+        val beforeSamples = startF * wav.channels
+        val afterStart = endF * wav.channels
+        val afterSamples = wav.samples.size - afterStart
+        val out = ShortArray(beforeSamples + afterSamples)
+        wav.samples.copyInto(out, 0, 0, beforeSamples)
+        wav.samples.copyInto(out, beforeSamples, afterStart, wav.samples.size)
+        return buildPcm16Wav(wav.channels, wav.sampleRate, out)
+    }
+
+    /** Merge multiple 16-bit PCM WAV files with matching sample rate and channel count. */
+    fun mergeWavs(inputs: List<ByteArray>): ByteArray {
+        if (inputs.size < 2) error("Select at least 2 WAV files to merge.")
+        val parsed = inputs.map { parsePcm16Wav(it) }
+        val ref = parsed.first()
+        parsed.forEachIndexed { idx, w ->
+            if (w.sampleRate != ref.sampleRate || w.channels != ref.channels) {
+                error("File #${idx + 1} has ${w.sampleRate}Hz/${w.channels}ch, expected ${ref.sampleRate}Hz/${ref.channels}ch.")
+            }
+        }
+        val totalLen = parsed.sumOf { it.samples.size }
+        val merged = ShortArray(totalLen)
+        var pos = 0
+        parsed.forEach { w ->
+            w.samples.copyInto(merged, pos)
+            pos += w.samples.size
+        }
+        return buildPcm16Wav(ref.channels, ref.sampleRate, merged)
+    }
+
+    /** Estimate output video size in bytes from bitrate and duration. */
+    fun estimateVideoBytes(bitrateBps: Long, durationMs: Long, scaleRatio: Float = 1f): Long {
+        if (bitrateBps <= 0L || durationMs <= 0L) return 0L
+        return ((bitrateBps * (durationMs / 1000.0) / 8.0) * scaleRatio).toLong()
+    }
+
+    /** Losslessly set video orientation metadata (0, 90, 180, 270) via MediaMuxer. */
+    fun rotateVideoLossless(
+        context: Context,
+        inputUri: Uri,
+        outputFile: File,
+        degrees: Int,
+        onProgress: (Float) -> Unit = {},
+    ) {
+        val extractor = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        try {
+            extractor.setDataSource(context, inputUri, null)
+            muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer.setOrientationHint(((degrees % 360) + 360) % 360)
+            val trackMap = HashMap<Int, Int>()
+            var maxBufferSize = 256 * 1024
+            var durationUs = 1L
+            for (i in 0 until extractor.trackCount) {
+                val fmt = extractor.getTrackFormat(i)
+                val mime = fmt.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+                    extractor.selectTrack(i)
+                    trackMap[i] = muxer.addTrack(fmt)
+                    if (fmt.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                        maxBufferSize = max(maxBufferSize, fmt.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+                    }
+                    if (fmt.containsKey(MediaFormat.KEY_DURATION)) {
+                        durationUs = max(durationUs, fmt.getLong(MediaFormat.KEY_DURATION))
+                    }
+                }
+            }
+            if (trackMap.isEmpty()) error("No compatible audio/video tracks found.")
+            muxer.start()
+            val buf = ByteBuffer.allocate(maxBufferSize)
+            val info = MediaCodec.BufferInfo()
+            while (true) {
+                info.offset = 0
+                val sz = extractor.readSampleData(buf, 0)
+                if (sz < 0) break
+                val dst = trackMap[extractor.sampleTrackIndex]
+                if (dst != null) {
+                    info.size = sz
+                    info.presentationTimeUs = extractor.sampleTime.coerceAtLeast(0L)
+                    info.flags = extractor.sampleFlags
+                    muxer.writeSampleData(dst, buf, info)
+                    onProgress((info.presentationTimeUs.toFloat() / durationUs).coerceIn(0f, 0.99f))
+                }
+                extractor.advance()
+            }
+            onProgress(1f)
+        } finally {
+            try { muxer?.stop() } catch (_: Exception) {}
+            try { muxer?.release() } catch (_: Exception) {}
+            extractor.release()
+        }
+    }
+
+    /** Losslessly concatenate compatible MP4 files sequentially via MediaMuxer. */
+    fun mergeMp4Videos(
+        context: Context,
+        uris: List<Uri>,
+        outputFile: File,
+        onProgress: (Float) -> Unit = {},
+    ) {
+        if (uris.size < 2) error("Select at least 2 videos to merge.")
+        var muxer: MediaMuxer? = null
+        var videoTrackDst = -1
+        var audioTrackDst = -1
+        var timeOffsetUs = 0L
+        var maxBufferSize = 512 * 1024
+        try {
+            muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            uris.forEachIndexed { idx, uri ->
+                val ex = MediaExtractor()
+                try {
+                    ex.setDataSource(context, uri, null)
+                    var srcVideo = -1
+                    var srcAudio = -1
+                    for (t in 0 until ex.trackCount) {
+                        val fmt = ex.getTrackFormat(t)
+                        val mime = fmt.getString(MediaFormat.KEY_MIME) ?: continue
+                        if (mime.startsWith("video/") && srcVideo == -1) {
+                            srcVideo = t
+                            if (fmt.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                                maxBufferSize = max(maxBufferSize, fmt.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+                            }
+                            if (idx == 0) videoTrackDst = muxer.addTrack(fmt)
+                        } else if (mime.startsWith("audio/") && srcAudio == -1) {
+                            srcAudio = t
+                            if (fmt.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                                maxBufferSize = max(maxBufferSize, fmt.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+                            }
+                            if (idx == 0) audioTrackDst = muxer.addTrack(fmt)
+                        }
+                    }
+                    if (idx == 0) {
+                        if (videoTrackDst == -1 && audioTrackDst == -1) error("No compatible tracks in first video.")
+                        muxer.start()
+                    }
+                    if (srcVideo != -1 && videoTrackDst != -1) ex.selectTrack(srcVideo)
+                    if (srcAudio != -1 && audioTrackDst != -1) ex.selectTrack(srcAudio)
+
+                    val buf = ByteBuffer.allocate(maxBufferSize)
+                    val info = MediaCodec.BufferInfo()
+                    var maxSampleUs = 0L
+                    while (true) {
+                        info.offset = 0
+                        val sz = ex.readSampleData(buf, 0)
+                        if (sz < 0) break
+                        val srcTrack = ex.sampleTrackIndex
+                        val dstTrack = when (srcTrack) {
+                            srcVideo -> videoTrackDst
+                            srcAudio -> audioTrackDst
+                            else -> -1
+                        }
+                        if (dstTrack != -1) {
+                            val pt = ex.sampleTime.coerceAtLeast(0L)
+                            info.size = sz
+                            info.presentationTimeUs = timeOffsetUs + pt
+                            info.flags = ex.sampleFlags
+                            muxer.writeSampleData(dstTrack, buf, info)
+                            if (pt > maxSampleUs) maxSampleUs = pt
+                        }
+                        ex.advance()
+                    }
+                    timeOffsetUs += maxSampleUs + 33_333L
+                    onProgress((idx + 1).toFloat() / uris.size)
+                } finally {
+                    ex.release()
+                }
+            }
+        } finally {
+            try { muxer?.stop() } catch (_: Exception) {}
+            try { muxer?.release() } catch (_: Exception) {}
+        }
+    }
+
+    /** Convert SRT subtitles to WebVTT format. */
+    fun srtToVtt(srt: String): String {
+        val normalized = srt.replace("\r\n", "\n").replace("\r", "\n")
+        val body = normalized.replace(Regex("(\\d{2}:\\d{2}:\\d{2}),(\\d{3})"), "$1.$2")
+        return "WEBVTT\n\n$body".trimEnd() + "\n"
+    }
+
+    /** Convert WebVTT subtitles to SRT format. */
+    fun vttToSrt(vtt: String): String {
+        val normalized = vtt.replace("\r\n", "\n").replace("\r", "\n")
+            .replaceFirst(Regex("^WEBVTT[^\\n]*\\n+"), "")
+        return normalized.replace(Regex("(\\d{2}:\\d{2}:\\d{2})\\.(\\d{3})"), "$1,$2").trimEnd() + "\n"
+    }
 }
