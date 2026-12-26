@@ -4,6 +4,17 @@ All notable changes to **OmniTool Studio** are documented in this file.
 
 ---
 
+## [v1.8.0] — 2026-12-26
+
+### 📱 Android Phase 4 (`OmniToolStudio-1.8.0-Android.apk`)
+- **Hardware Video Transcode, Resize & Watermark:** Integrated official **`androidx.media3:media3-transformer:1.4.1`** for **H.264 / H.265 (HEVC)** encoding, **Original / 1080p / 720p / 480p** resize, **text watermark overlay**, and **mute/remove audio**.
+- **Archive Expansion:** Integrated **Apache Commons Compress (`1.27.1`) + XZ (`1.10`)** for **Create `7z`**, **Create `TAR.BZ2`**, **Create `TAR.XZ`**, and **`TAR.GZ → ZIP` repack**.
+- **GIF Image Export:** Wired `SimpleGifEncoder` into Image Tools (single & batch).
+- **OpenDocument & RTF Conversion:** Added pure-Kotlin **`.odt`, `.ods`, `.odp`, and `.rtf`** text extraction → PDF / DOCX / HTML / TXT.
+- **Microphone Input Device Selector:** Added `AudioManager` input device picker for recording.
+
+---
+
 ## [v1.7.0] — 2026-12-26
 
 ### 📱 Android Feature Parity — Phases 1, 2 & 3 (`OmniToolStudio-1.7.0-Android.apk`)

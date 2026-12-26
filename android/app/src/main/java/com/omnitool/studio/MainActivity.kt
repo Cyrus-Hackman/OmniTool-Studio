@@ -67,7 +67,7 @@ enum class OmniScreen(val title: String) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AppLogger.info(this, "App", "OmniTool Studio Android 1.7.0 started")
+        AppLogger.info(this, "App", "OmniTool Studio Android 1.8.0 started")
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
