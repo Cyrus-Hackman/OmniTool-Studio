@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,12 +36,14 @@ import com.omnitool.studio.ui.components.MutedCaption
 import com.omnitool.studio.ui.components.SectionCard
 import com.omnitool.studio.ui.components.StatusBanner
 import com.omnitool.studio.util.FileUtils
+import com.omnitool.studio.util.OfficeDocEngine
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 
 private enum class DocTarget(val label: String, val ext: String, val mime: String) {
     PDF("PDF (.pdf)", "pdf", "application/pdf"),
+    DOCX("Word (.docx)", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     HTML("HTML (.html)", "html", "text/html"),
     TXT("TXT (.txt)", "txt", "text/plain"),
 }
@@ -99,6 +103,7 @@ private fun writeTextToPdf(text: String, dest: File) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConverterScreen(onOpenScreen: (OmniScreen) -> Unit) {
     val context = LocalContext.current
@@ -125,12 +130,12 @@ fun ConverterScreen(onOpenScreen: (OmniScreen) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SectionCard {
-            Text("Bulk Document Converter (10+ Files)", fontWeight = FontWeight.Bold)
-            MutedCaption("Convert TXT, MD, HTML, and CSV files in bulk to PDF, HTML, or TXT — saved to Downloads/OmniTool-Output.")
-            Button(onClick = { picker.launch(arrayOf("text/*", "application/csv", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Universal Bulk Document Converter", fontWeight = FontWeight.Bold)
+            MutedCaption("Convert DOCX, XLSX, PPTX, TXT, MD, HTML, and CSV in bulk to PDF, DOCX, HTML, or TXT — saved to Downloads/OmniTool-Output.")
+            Button(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (docUris.isEmpty()) "Select Documents (Multi-Select)" else "Change Documents (${docUris.size})")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 DocTarget.entries.forEach { t ->
                     FilterChip(selected = target == t, onClick = { target = t }, label = { Text(t.label) })
                 }
@@ -153,28 +158,34 @@ fun ConverterScreen(onOpenScreen: (OmniScreen) -> Unit) {
                         batch.forEachIndexed { idx, uri ->
                             try {
                                 val name = FileUtils.getFileName(context, uri)
-                                val raw = context.contentResolver.openInputStream(uri)?.use {
-                                    it.readBytes().toString(Charsets.UTF_8)
-                                } ?: error("Could not read $name")
+                                val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                    ?: error("Could not read $name")
                                 val stem = FileUtils.safeBaseName(name)
                                 val ext = name.substringAfterLast('.', "").lowercase()
-                                val plain = if (ext == "html" || ext == "htm") {
-                                    raw.replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim()
-                                } else {
-                                    raw
+                                val plain = when (ext) {
+                                    "docx" -> OfficeDocEngine.extractDocxText(rawBytes)
+                                    "xlsx" -> OfficeDocEngine.extractXlsxText(rawBytes)
+                                    "pptx" -> OfficeDocEngine.extractPptxText(rawBytes)
+                                    "html", "htm" -> rawBytes.toString(Charsets.UTF_8)
+                                        .replace(Regex("<[^>]*>"), " ")
+                                        .replace(Regex("\\s+"), " ")
+                                        .trim()
+                                    else -> rawBytes.toString(Charsets.UTF_8)
                                 }
                                 val dest = FileUtils.uniqueCacheFile(context, stem, tgt.ext)
                                 when (tgt) {
                                     DocTarget.PDF -> writeTextToPdf(plain, dest)
+                                    DocTarget.DOCX -> OfficeDocEngine.writeTextToDocx(plain, dest)
                                     DocTarget.TXT -> dest.writeText(plain, Charsets.UTF_8)
                                     DocTarget.HTML -> {
-                                        val body = if (ext == "csv") {
-                                            val rows = raw.lines().filter { it.isNotBlank() }.joinToString("") { line ->
-                                                "<tr>" + line.split(",").joinToString("") { "<td>${escapeHtml(it.trim())}</td>" } + "</tr>"
+                                        val body = if (ext == "csv" || ext == "xlsx") {
+                                            val delim = if (ext == "xlsx") "\t" else ","
+                                            val rows = plain.lines().filter { it.isNotBlank() }.joinToString("") { line ->
+                                                "<tr>" + line.split(delim).joinToString("") { "<td>${escapeHtml(it.trim())}</td>" } + "</tr>"
                                             }
                                             "<table border='1' cellspacing='0' cellpadding='4'>$rows</table>"
                                         } else {
-                                            "<pre style='white-space:pre-wrap;font-family:sans-serif;'>${escapeHtml(raw)}</pre>"
+                                            "<pre style='white-space:pre-wrap;font-family:sans-serif;'>${escapeHtml(plain)}</pre>"
                                         }
                                         dest.writeText("<!DOCTYPE html><html><head><meta charset='utf-8'><title>${escapeHtml(stem)}</title></head><body>$body</body></html>", Charsets.UTF_8)
                                     }

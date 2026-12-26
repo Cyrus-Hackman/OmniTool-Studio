@@ -46,6 +46,7 @@ import com.omnitool.studio.ui.components.MutedCaption
 import com.omnitool.studio.ui.components.SectionCard
 import com.omnitool.studio.ui.components.StatusBanner
 import com.omnitool.studio.util.FileUtils
+import com.omnitool.studio.util.OfficeDocEngine
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -598,9 +599,39 @@ fun PdfToolScreen() {
                 }
                 if (extractedText.isNotEmpty()) {
                     SectionCard {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(extractedText)) }) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { clipboard.setText(AnnotatedString(extractedText)) },
+                                modifier = Modifier.weight(1f),
+                            ) {
                                 Text("Copy Text")
+                            }
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        try {
+                                            val loc = withContext(Dispatchers.IO) {
+                                                val dest = FileUtils.uniqueCacheFile(context, "${FileUtils.safeBaseName(pdfName)}_converted", "docx")
+                                                OfficeDocEngine.writeTextToDocx(extractedText, dest)
+                                                FileUtils.saveToPublicStorage(
+                                                    context,
+                                                    dest,
+                                                    dest.name,
+                                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                                    isImage = false,
+                                                )
+                                            }
+                                            isError = false
+                                            statusMsg = "Saved Word (.docx) to $loc"
+                                        } catch (e: Exception) {
+                                            isError = true
+                                            statusMsg = "DOCX export failed: ${e.message}"
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Save .docx")
                             }
                         }
                         Text(extractedText)
