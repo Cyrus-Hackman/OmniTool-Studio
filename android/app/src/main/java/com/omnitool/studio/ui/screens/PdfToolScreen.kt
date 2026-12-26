@@ -235,11 +235,11 @@ fun PdfToolScreen() {
                     OutlinedTextField(
                         value = pageSpec,
                         onValueChange = { pageSpec = it },
-                        label = { Text("Pages (e.g. 1-3, 5)") },
+                        label = { Text("Pages (e.g. 1-3, 5 or multi: 1-2; 3-5)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
-                    MutedCaption("Creates a new PDF containing only the selected pages.")
+                    MutedCaption("Use commas for one PDF, or semicolons (;) to split into multiple named PDFs.")
                 }
                 Button(
                     onClick = {
@@ -248,27 +248,48 @@ fun PdfToolScreen() {
                         isError = false
                         scope.launch {
                             try {
-                                val out = withContext(Dispatchers.IO) {
+                                val (lastOut, summary) = withContext(Dispatchers.IO) {
                                     context.contentResolver.openInputStream(uri)?.use { inp ->
                                         val src = PDDocument.load(inp)
                                         try {
-                                            val pages = parsePageNumbers(pageSpec, src.numberOfPages)
-                                            val dst = PDDocument()
-                                            try {
-                                                for (pNum in pages) dst.addPage(src.getPage(pNum - 1))
-                                                val dest = FileUtils.uniqueCacheFile(context, "${FileUtils.safeBaseName(pdfName)}_extracted", "pdf")
-                                                dst.save(dest)
-                                                dest
-                                            } finally {
-                                                dst.close()
+                                            val groups = pageSpec.split(";").map { it.trim() }.filter { it.isNotEmpty() }
+                                            if (groups.size > 1) {
+                                                var last: File? = null
+                                                val base = FileUtils.safeBaseName(pdfName)
+                                                groups.forEachIndexed { idx, spec ->
+                                                    val pages = parsePageNumbers(spec, src.numberOfPages)
+                                                    val dst = PDDocument()
+                                                    try {
+                                                        for (pNum in pages) dst.addPage(src.getPage(pNum - 1))
+                                                        val label = spec.replace("[^0-9,-]".toRegex(), "")
+                                                        val dest = FileUtils.uniqueCacheFile(context, "${base}_part${idx + 1}_p${label}", "pdf")
+                                                        dst.save(dest)
+                                                        FileUtils.saveToPublicStorage(context, dest, dest.name, "application/pdf", isImage = false)
+                                                        last = dest
+                                                    } finally {
+                                                        dst.close()
+                                                    }
+                                                }
+                                                last to "Split into ${groups.size} named PDF(s) in Downloads/OmniTool-Output."
+                                            } else {
+                                                val pages = parsePageNumbers(pageSpec, src.numberOfPages)
+                                                val dst = PDDocument()
+                                                try {
+                                                    for (pNum in pages) dst.addPage(src.getPage(pNum - 1))
+                                                    val dest = FileUtils.uniqueCacheFile(context, "${FileUtils.safeBaseName(pdfName)}_extracted", "pdf")
+                                                    dst.save(dest)
+                                                    dest to "Extracted pages ($pageSpec) → ${dest.name} (${FileUtils.formatBytes(dest.length())})"
+                                                } finally {
+                                                    dst.close()
+                                                }
                                             }
                                         } finally {
                                             src.close()
                                         }
                                     } ?: error("Could not read PDF.")
                                 }
-                                outputPdf = out
-                                statusMsg = "Extracted pages ($pageSpec) → ${out.name} (${FileUtils.formatBytes(out.length())})"
+                                outputPdf = lastOut
+                                statusMsg = summary
                             } catch (e: Exception) {
                                 isError = true
                                 statusMsg = "Failed: ${e.message}"

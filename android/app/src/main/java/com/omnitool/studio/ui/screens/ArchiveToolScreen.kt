@@ -50,6 +50,7 @@ private enum class ArchiveMode(val label: String) {
     CREATE_TAR_GZ("Create TAR.GZ"),
     BROWSE("Browse Archive"),
     EXTRACT("Extract Safely"),
+    REPACK("Repack ZIP ↔ TAR.GZ"),
 }
 
 private fun writeTarHeader(out: java.io.OutputStream, name: String, size: Long) {
@@ -213,6 +214,69 @@ fun ArchiveToolScreen() {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text(if (isTarGz) "Create TAR.GZ" else "Create ZIP")
+                }
+            }
+
+            ArchiveMode.REPACK -> {
+                SectionCard {
+                    Text("Repack ZIP ↔ TAR.GZ", fontWeight = FontWeight.Bold)
+                    MutedCaption("Pick a .zip archive to repack as .tar.gz with the same entries.")
+                    Button(onClick = { arcPicker.launch(arrayOf("application/zip", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (archiveUri == null) "Pick ZIP Archive" else "Change: $archiveName")
+                    }
+                }
+                Button(
+                    onClick = {
+                        val uri = archiveUri ?: return@Button
+                        busy = true
+                        isError = false
+                        scope.launch {
+                            try {
+                                val (outFile, entryCount) = withContext(Dispatchers.IO) {
+                                    val dest = FileUtils.uniqueCacheFile(context, "${FileUtils.safeBaseName(archiveName)}_repacked", "tar.gz")
+                                    var count = 0
+                                    GZIPOutputStream(FileOutputStream(dest)).use { gzos ->
+                                        context.contentResolver.openInputStream(uri)?.use { inp ->
+                                            ZipInputStream(inp).use { zis ->
+                                                while (true) {
+                                                    val entry = zis.nextEntry ?: break
+                                                    if (!entry.isDirectory) {
+                                                        val tmp = File.createTempFile("rpk_", "", context.cacheDir)
+                                                        try {
+                                                            FileOutputStream(tmp).use { zis.copyTo(it) }
+                                                            val safeEntryName = entry.name.replace("..", "_").trimStart('/')
+                                                            writeTarHeader(gzos, safeEntryName, tmp.length())
+                                                            tmp.inputStream().use { it.copyTo(gzos) }
+                                                            val pad = ((512 - (tmp.length() % 512)) % 512).toInt()
+                                                            if (pad > 0) gzos.write(ByteArray(pad))
+                                                            count++
+                                                        } finally {
+                                                            tmp.delete()
+                                                        }
+                                                    }
+                                                    zis.closeEntry()
+                                                }
+                                            }
+                                        }
+                                        gzos.write(ByteArray(1024))
+                                    }
+                                    dest to count
+                                }
+                                outputMime = "application/gzip"
+                                outputArchive = outFile
+                                statusMsg = "Repacked $entryCount entry/entries → ${outFile.name} (${FileUtils.formatBytes(outFile.length())})"
+                            } catch (e: Exception) {
+                                isError = true
+                                statusMsg = "Repack failed: ${e.message}"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = archiveUri != null && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Repack to TAR.GZ")
                 }
             }
 

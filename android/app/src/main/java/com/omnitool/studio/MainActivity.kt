@@ -44,6 +44,7 @@ import com.omnitool.studio.ui.screens.TextUtilsScreen
 import com.omnitool.studio.ui.screens.UtilitiesScreen
 import com.omnitool.studio.ui.screens.VideoToolScreen
 import com.omnitool.studio.ui.theme.OmniToolTheme
+import com.omnitool.studio.util.AppLogger
 
 enum class OmniScreen(val title: String) {
     HOME("OmniTool Studio"),
@@ -66,6 +67,7 @@ enum class OmniScreen(val title: String) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLogger.info(this, "App", "OmniTool Studio Android 1.6.0 started")
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
@@ -91,7 +93,12 @@ fun OmniToolApp(
     darkTheme: Boolean,
     onToggleTheme: (Boolean) -> Unit,
 ) {
-    var current by rememberSaveable { mutableStateOf(OmniScreen.HOME) }
+    val context = LocalContext.current
+    var current by rememberSaveable {
+        val saved = AppDatabase.get(context).getSetting("startup_page", OmniScreen.HOME.name)
+        val initial = OmniScreen.entries.firstOrNull { it.name == saved } ?: OmniScreen.HOME
+        mutableStateOf(initial)
+    }
 
     BackHandler(enabled = current != OmniScreen.HOME) {
         current = when (current) {

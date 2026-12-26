@@ -1,6 +1,7 @@
 package com.omnitool.studio.data
 
 import android.content.Context
+import com.omnitool.studio.util.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,11 +66,13 @@ object ProcessingQueue {
         _tasks.update { listOf(task) + it }
 
         val job = scope.launch {
+            AppLogger.info(appCtx, "Queue", "Started [$toolName] $title")
             updateTask(id) { it.copy(status = QueueStatus.RUNNING, progress = 0.05f) }
             try {
                 val (summary, outFile) = block { pct ->
                     updateTask(id) { it.copy(progress = pct.coerceIn(0f, 1f)) }
                 }
+                AppLogger.info(appCtx, "Queue", "Completed [$toolName] $title — $summary")
                 updateTask(id) {
                     it.copy(
                         status = QueueStatus.COMPLETED,
@@ -86,6 +89,7 @@ object ProcessingQueue {
                     details = summary,
                 )
             } catch (_: CancellationException) {
+                AppLogger.warn(appCtx, "Queue", "Cancelled [$toolName] $title")
                 updateTask(id) { it.copy(status = QueueStatus.CANCELLED, details = "Cancelled by user") }
                 AppDatabase.get(appCtx).addHistory(
                     tool = toolName,
@@ -96,6 +100,7 @@ object ProcessingQueue {
                 )
             } catch (e: Exception) {
                 val msg = e.message ?: "Unknown error"
+                AppLogger.error(appCtx, "Queue", "Failed [$toolName] $title — $msg")
                 updateTask(id) { it.copy(status = QueueStatus.FAILED, details = msg) }
                 AppDatabase.get(appCtx).addHistory(
                     tool = toolName,

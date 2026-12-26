@@ -66,6 +66,24 @@ fun QrScreen() {
         return bmp
     }
 
+    fun generateQrSvg(text: String): String {
+        val matrix = MultiFormatWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0)
+        val w = matrix.width
+        val h = matrix.height
+        val sb = StringBuilder()
+        sb.append("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $w $h" shape-rendering="crispEdges">""")
+        sb.append("""<rect width="$w" height="$h" fill="#FFFFFF"/>""")
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                if (matrix.get(x, y)) {
+                    sb.append("""<rect x="$x" y="$y" width="1" height="1" fill="#000000"/>""")
+                }
+            }
+        }
+        sb.append("</svg>")
+        return sb.toString()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -159,6 +177,27 @@ fun QrScreen() {
                         modifier = Modifier.weight(1f),
                     ) {
                         Text("Save PNG")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    val loc = withContext(Dispatchers.IO) {
+                                        val tmp = FileUtils.uniqueCacheFile(context, "omnitool_qr", "svg")
+                                        tmp.writeText(generateQrSvg(content))
+                                        FileUtils.saveToPublicStorage(context, tmp, tmp.name, "image/svg+xml", isImage = false)
+                                    }
+                                    isError = false
+                                    statusMsg = "Saved SVG to $loc"
+                                } catch (e: Exception) {
+                                    isError = true
+                                    statusMsg = "SVG save failed: ${e.message}"
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Save SVG")
                     }
                     OutlinedButton(
                         onClick = {

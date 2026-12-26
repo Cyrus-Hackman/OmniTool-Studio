@@ -64,6 +64,86 @@ private enum class ImgFormat(val label: String, val ext: String, val mime: Strin
     JPEG("JPEG", "jpg", "image/jpeg"),
     WEBP("WEBP", "webp", "image/webp"),
     PNG("PNG", "png", "image/png"),
+    BMP("BMP", "bmp", "image/bmp"),
+    ICO("ICO", "ico", "image/x-icon"),
+}
+
+private fun writeBmp(bitmap: Bitmap, dest: File) {
+    val w = bitmap.width
+    val h = bitmap.height
+    val rowBytes = w * 3
+    val pad = (4 - (rowBytes % 4)) % 4
+    val imageSize = (rowBytes + pad) * h
+    val fileSize = 54 + imageSize
+    val pixels = IntArray(w * h)
+    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+    FileOutputStream(dest).use { out ->
+        val header = ByteArray(54)
+        header[0] = 'B'.code.toByte(); header[1] = 'M'.code.toByte()
+        fun putInt(off: Int, v: Int) {
+            header[off] = (v and 0xFF).toByte()
+            header[off + 1] = ((v ushr 8) and 0xFF).toByte()
+            header[off + 2] = ((v ushr 16) and 0xFF).toByte()
+            header[off + 3] = ((v ushr 24) and 0xFF).toByte()
+        }
+        fun putShort(off: Int, v: Int) {
+            header[off] = (v and 0xFF).toByte()
+            header[off + 1] = ((v ushr 8) and 0xFF).toByte()
+        }
+        putInt(2, fileSize); putInt(10, 54); putInt(14, 40)
+        putInt(18, w); putInt(22, h); putShort(26, 1); putShort(28, 24); putInt(34, imageSize)
+        out.write(header)
+        val row = ByteArray(rowBytes + pad)
+        for (y in h - 1 downTo 0) {
+            var pos = 0
+            val off = y * w
+            for (x in 0 until w) {
+                val c = pixels[off + x]
+                row[pos++] = (c and 0xFF).toByte()          // B
+                row[pos++] = ((c ushr 8) and 0xFF).toByte() // G
+                row[pos++] = ((c ushr 16) and 0xFF).toByte()// R
+            }
+            out.write(row)
+        }
+    }
+}
+
+private fun writeIco(bitmap: Bitmap, dest: File) {
+    // Modern PNG-in-ICO container (max 256x256, supported by Windows/Linux/browsers)
+    val maxDim = 256
+    val scaled = if (bitmap.width > maxDim || bitmap.height > maxDim) {
+        val ratio = minOf(maxDim.toFloat() / bitmap.width, maxDim.toFloat() / bitmap.height)
+        val tw = (bitmap.width * ratio).roundToInt().coerceIn(1, maxDim)
+        val th = (bitmap.height * ratio).roundToInt().coerceIn(1, maxDim)
+        Bitmap.createScaledBitmap(bitmap, tw, th, true)
+    } else {
+        bitmap
+    }
+    val baos = java.io.ByteArrayOutputStream()
+    scaled.compress(Bitmap.CompressFormat.PNG, 100, baos)
+    val pngBytes = baos.toByteArray()
+    val wByte = if (scaled.width >= 256) 0 else scaled.width
+    val hByte = if (scaled.height >= 256) 0 else scaled.height
+    if (scaled !== bitmap) scaled.recycle()
+
+    FileOutputStream(dest).use { out ->
+        val header = ByteArray(22)
+        // ICONDIR
+        header[2] = 1; header[4] = 1
+        // ICONDIRENTRY
+        header[6] = wByte.toByte()
+        header[7] = hByte.toByte()
+        header[10] = 1 // color planes
+        header[12] = 32 // bpp
+        val size = pngBytes.size
+        header[14] = (size and 0xFF).toByte()
+        header[15] = ((size ushr 8) and 0xFF).toByte()
+        header[16] = ((size ushr 16) and 0xFF).toByte()
+        header[17] = ((size ushr 24) and 0xFF).toByte()
+        header[18] = 22 // offset to PNG payload
+        out.write(header)
+        out.write(pngBytes)
+    }
 }
 
 private enum class CropAspect(val label: String, val ratio: Float?) {
@@ -81,6 +161,7 @@ fun ImageToolScreen() {
     val scope = rememberCoroutineScope()
 
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var batchUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var selectedName by remember { mutableStateOf("") }
     var originalSize by remember { mutableStateOf(0L) }
     var previewBmp by remember { mutableStateOf<Bitmap?>(null) }
@@ -140,6 +221,18 @@ fun ImageToolScreen() {
         }
     }
 
+    val batchPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            batchUris = uris
+            selectedUri = uris.first()
+            selectedName = FileUtils.getFileName(context, uris.first())
+            originalSize = FileUtils.getFileSize(context, uris.first())
+            outputFile = null
+            statusMsg = "Selected ${uris.size} image(s) for batch processing."
+            isError = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -149,11 +242,19 @@ fun ImageToolScreen() {
     ) {
         SectionCard {
             Text("1. Choose Image", fontWeight = FontWeight.Bold)
-            Button(
-                onClick = { picker.launch(arrayOf("image/*")) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (selectedUri == null) "Pick Image" else "Change Image")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { picker.launch(arrayOf("image/*")) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(if (selectedUri == null) "Pick Image" else "Single Image")
+                }
+                OutlinedButton(
+                    onClick = { batchPicker.launch(arrayOf("image/*")) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(if (batchUris.isEmpty()) "Batch Pick" else "Batch (${batchUris.size})")
+                }
             }
             if (selectedUri != null) {
                 MutedCaption("$selectedName (${FileUtils.formatBytes(originalSize)})")
@@ -172,7 +273,7 @@ fun ImageToolScreen() {
 
         SectionCard {
             Text("2. Format, Quality & Resize", fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ImgFormat.entries.forEach { f ->
                     FilterChip(
                         selected = format == f,
@@ -181,7 +282,7 @@ fun ImageToolScreen() {
                     )
                 }
             }
-            if (format != ImgFormat.PNG) {
+            if (format == ImgFormat.JPEG || format == ImgFormat.WEBP) {
                 Text("Quality: ${quality.roundToInt()}%")
                 Slider(value = quality, onValueChange = { quality = it }, valueRange = 15f..100f)
             }
@@ -336,17 +437,23 @@ fun ImageToolScreen() {
 
                     val stem = FileUtils.safeBaseName(selectedName)
                     val dest = FileUtils.uniqueCacheFile(context, "${stem}_edited", format.ext)
-                    val cf = when (format) {
-                        ImgFormat.JPEG -> Bitmap.CompressFormat.JPEG
-                        ImgFormat.PNG -> Bitmap.CompressFormat.PNG
-                        ImgFormat.WEBP -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            Bitmap.CompressFormat.WEBP_LOSSY
-                        } else {
-                            @Suppress("DEPRECATION")
-                            Bitmap.CompressFormat.WEBP
+                    when (format) {
+                        ImgFormat.BMP -> writeBmp(working, dest)
+                        ImgFormat.ICO -> writeIco(working, dest)
+                        else -> {
+                            val cf = when (format) {
+                                ImgFormat.JPEG -> Bitmap.CompressFormat.JPEG
+                                ImgFormat.PNG -> Bitmap.CompressFormat.PNG
+                                else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                    Bitmap.CompressFormat.WEBP_LOSSY
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    Bitmap.CompressFormat.WEBP
+                                }
+                            }
+                            FileOutputStream(dest).use { working.compress(cf, quality.roundToInt(), it) }
                         }
                     }
-                    FileOutputStream(dest).use { working.compress(cf, quality.roundToInt(), it) }
                     val dims = "${working.width}×${working.height}"
                     working.recycle()
 
@@ -366,6 +473,67 @@ fun ImageToolScreen() {
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (busy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Process & Save Image")
+        }
+
+        if (batchUris.size > 1) {
+            OutlinedButton(
+                onClick = {
+                    val urisSnapshot = batchUris.toList()
+                    statusMsg = "Queued ${urisSnapshot.size} images for batch conversion → ${format.label}…"
+                    isError = false
+                    ProcessingQueue.enqueue(
+                        context = context,
+                        title = "Batch ${urisSnapshot.size} images → ${format.label}",
+                        toolName = "Image Tools (Batch)",
+                        inputName = "${urisSnapshot.size} files",
+                        mimeType = format.mime,
+                    ) { onProgress ->
+                        var ok = 0
+                        var lastOut: File? = null
+                        urisSnapshot.forEachIndexed { idx, uri ->
+                            val nm = FileUtils.getFileName(context, uri)
+                            val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                            if (bmp != null) {
+                                val scaled = if (maxWidth != null && bmp.width > maxWidth!!) {
+                                    val tw = maxWidth!!
+                                    val th = ((bmp.height.toDouble() / bmp.width) * tw).roundToInt().coerceAtLeast(1)
+                                    Bitmap.createScaledBitmap(bmp, tw, th, true).also { if (it !== bmp) bmp.recycle() }
+                                } else bmp
+                                val dest = FileUtils.uniqueCacheFile(context, "${FileUtils.safeBaseName(nm)}_batch", format.ext)
+                                when (format) {
+                                    ImgFormat.BMP -> writeBmp(scaled, dest)
+                                    ImgFormat.ICO -> writeIco(scaled, dest)
+                                    else -> {
+                                        val cf = when (format) {
+                                            ImgFormat.JPEG -> Bitmap.CompressFormat.JPEG
+                                            ImgFormat.PNG -> Bitmap.CompressFormat.PNG
+                                            else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                                Bitmap.CompressFormat.WEBP_LOSSY
+                                            } else {
+                                                @Suppress("DEPRECATION")
+                                                Bitmap.CompressFormat.WEBP
+                                            }
+                                        }
+                                        FileOutputStream(dest).use { scaled.compress(cf, quality.roundToInt(), it) }
+                                    }
+                                }
+                                scaled.recycle()
+                                FileUtils.saveToPublicStorage(context, dest, dest.name, format.mime, isImage = true)
+                                lastOut = dest
+                                ok++
+                            }
+                            onProgress((idx + 1).toFloat() / urisSnapshot.size)
+                        }
+                        val summary = "Batch complete: $ok/${urisSnapshot.size} saved to Pictures/OmniTool-Output."
+                        statusMsg = summary
+                        summary to lastOut
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Batch Convert All (${batchUris.size}) → ${format.label}")
+            }
         }
 
         statusMsg?.let { StatusBanner(it, isError = isError) }

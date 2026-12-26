@@ -57,6 +57,7 @@ private enum class UtilTab(val label: String) {
     DUPLICATES("Duplicate Finder"),
     RENAME("Batch Renamer"),
     SPLIT_JOIN("Split & Join"),
+    METADATA("File Metadata"),
     COLOR("Color Picker"),
 }
 
@@ -78,6 +79,9 @@ fun UtilitiesScreen(onOpenScreen: (OmniScreen) -> Unit) {
     var renameUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var prefix by remember { mutableStateOf("omnitool_") }
     var suffix by remember { mutableStateOf("") }
+
+    // Generic File Metadata Inspector
+    var metaReport by remember { mutableStateOf<String?>(null) }
 
     // Splitter / Joiner
     var splitUri by remember { mutableStateOf<Uri?>(null) }
@@ -133,6 +137,50 @@ fun UtilitiesScreen(onOpenScreen: (OmniScreen) -> Unit) {
         if (uris.isNotEmpty()) joinUris = uris
     }
 
+    val metaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            statusMsg = "Inspecting metadata…"
+            isError = false
+            scope.launch {
+                val report = withContext(Dispatchers.IO) {
+                    val name = FileUtils.getFileName(context, uri)
+                    val mime = context.contentResolver.getType(uri) ?: "unknown"
+                    val size = FileUtils.getFileSize(context, uri)
+                    val md = MessageDigest.getInstance("SHA-256")
+                    val magic = ByteArray(16)
+                    var magicLen = 0
+                    val buf = ByteArray(64 * 1024)
+                    context.contentResolver.openInputStream(uri)?.use { inp ->
+                        var first = true
+                        while (true) {
+                            val r = inp.read(buf)
+                            if (r <= 0) break
+                            if (first) {
+                                magicLen = minOf(r, 16)
+                                buf.copyInto(magic, 0, 0, magicLen)
+                                first = false
+                            }
+                            md.update(buf, 0, r)
+                        }
+                    }
+                    val magicHex = magic.take(magicLen).joinToString(" ") { "%02X".format(it) }
+                    val sha256 = md.digest().joinToString("") { "%02x".format(it) }
+                    val ext = name.substringAfterLast('.', "(none)")
+                    buildString {
+                        appendLine("Name: $name")
+                        appendLine("Extension: $ext")
+                        appendLine("MIME Type: $mime")
+                        appendLine("Size: ${FileUtils.formatBytes(size)} ($size bytes)")
+                        appendLine("Header (first $magicLen bytes): $magicHex")
+                        appendLine("SHA-256: $sha256")
+                    }
+                }
+                metaReport = report
+                statusMsg = null
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -185,6 +233,20 @@ fun UtilitiesScreen(onOpenScreen: (OmniScreen) -> Unit) {
                     }
                     OutlinedTextField(value = prefix, onValueChange = { prefix = it }, label = { Text("Prefix") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = suffix, onValueChange = { suffix = it }, label = { Text("Suffix") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    if (renameUris.isNotEmpty()) {
+                        Text("Preview (Before → After)", fontWeight = FontWeight.SemiBold)
+                        renameUris.take(25).forEachIndexed { idx, uri ->
+                            val orig = FileUtils.getFileName(context, uri)
+                            val stem = orig.substringBeforeLast('.', orig)
+                            val ext = orig.substringAfterLast('.', "")
+                            val num = "%03d".format(idx + 1)
+                            val newName = if (ext.isNotEmpty()) "$prefix${stem}_${suffix}$num.$ext" else "$prefix${stem}_${suffix}$num"
+                            MutedCaption("$orig  →  $newName")
+                        }
+                        if (renameUris.size > 25) {
+                            MutedCaption("…and ${renameUris.size - 25} more file(s).")
+                        }
+                    }
                     Button(
                         onClick = {
                             scope.launch {
@@ -305,6 +367,24 @@ fun UtilitiesScreen(onOpenScreen: (OmniScreen) -> Unit) {
                         enabled = joinUris.size >= 2,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Join Parts") }
+                }
+            }
+
+            UtilTab.METADATA -> {
+                SectionCard {
+                    Text("Generic File Metadata Inspector", fontWeight = FontWeight.Bold)
+                    MutedCaption("Inspect MIME type, exact byte size, magic header bytes, and SHA-256 checksum for any file.")
+                    Button(onClick = { metaPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Pick File to Inspect")
+                    }
+                }
+                metaReport?.let { rep ->
+                    SectionCard {
+                        Text(rep, fontFamily = FontFamily.Monospace)
+                        OutlinedButton(onClick = { clipboard.setText(AnnotatedString(rep)) }) {
+                            Text("Copy Report")
+                        }
+                    }
                 }
             }
 
