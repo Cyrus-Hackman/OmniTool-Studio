@@ -4,6 +4,21 @@ All notable changes to **OmniTool Studio** are documented in this file.
 
 ---
 
+## [v1.6.0] — 2026-12-26
+
+### 📱 Full-Feature Android App (All 12 Modules, 100% Offline)
+- **Expanded Android APK (`OmniToolStudio-1.6.0-Android.apk`):** Upgraded the Kotlin + Jetpack Compose app to cover all 12 OmniTool Studio modules offline with zero `INTERNET` permission.
+- **Image Suite:** Convert/compress (JPG/WEBP/PNG), resize, crop (Free, 1:1, 16:9, 4:3, 9:16), rotate/flip, brightness/contrast/saturation, text watermark, and EXIF inspect/strip.
+- **PDF Suite:** Merge, Split/Extract by page range, Rotate, Compress, Images → PDF, PDF → PNG, and Text & Info extraction via `pdfbox-android` + `PdfRenderer`.
+- **Audio Suite:** Trim, extract from video, WAV tools (peak normalize, speed, silence remover), microphone recorder, and metadata inspector.
+- **Video Suite:** Lossless trim, Video → GIF (pure-Kotlin GIF89a encoder), frame capture & 3×3 thumbnail sheet, extract audio, and metadata inspector.
+- **Archive Manager:** Create ZIP & TAR.GZ, browse archives, and safely extract (ZIP & GZ) with Zip-Slip protection.
+- **Bulk Document Converter:** Multi-select TXT/MD/HTML/CSV → PDF/HTML/TXT via the coroutine queue with per-file error isolation.
+- **File Manager & Utilities Hub:** SAF folder browser & size analyzer, Checksums, QR Code, Text Utils, SHA-256 Duplicate Finder, Batch Renamer, File Splitter & Joiner, and Color Picker.
+- **Persistence & UI:** Local SQLite database (`omnitool_studio.db`), coroutine Processing Queue, History log, live dashboard counts, and persistent Dark/Light theme toggle.
+
+---
+
 ## [v1.5.0] — 2026-12-26
 
 ### 📱 Android Companion App (Kotlin + Jetpack Compose)

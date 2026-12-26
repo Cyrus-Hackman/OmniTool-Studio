@@ -35,6 +35,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.6.0" date="2026-12-26">
+      <description>
+        <p>Expanded the 100% offline Android app (APK) to cover all 12 OmniTool Studio modules: Image Suite, PDF Suite (pdfbox-android), Audio Suite, Video Suite (pure-Kotlin GIF89a encoder), Archive Manager (ZIP/TAR.GZ), Bulk Document Converter, File Manager, Utilities Hub, Processing Queue, SQLite History, and Dark/Light theme settings.</p>
+      </description>
+    </release>
     <release version="1.5.0" date="2026-12-26">
       <description>
         <p>Introduced the 100% offline Kotlin Jetpack Compose Android companion app (APK) with Image Compressor, PDF Tools, ZIP Compressor, Checksums, QR Generator, and Text Utilities.</p>
