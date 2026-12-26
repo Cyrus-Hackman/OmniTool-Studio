@@ -4,6 +4,20 @@ All notable changes to **OmniTool Studio** are documented in this file.
 
 ---
 
+## [v1.5.0] — 2026-12-26
+
+### 📱 Android Companion App (Kotlin + Jetpack Compose)
+- **New Offline Android APK (`OmniToolStudio-1.5.0-Android.apk`):** Added a native Kotlin + Jetpack Compose companion app under `android/` with **zero internet permission** — built entirely via GitHub Actions.
+- **Included Mobile Tools:**
+  - **Image Compressor & Converter** (JPEG / WEBP / PNG, quality slider, max-width resize, Save to Gallery & Share)
+  - **PDF Tools** (Images → PDF, Compress PDF, PDF → PNG)
+  - **ZIP Compressor** (create & safely extract with Zip-Slip path protection)
+  - **Checksum Generator & Verifier** (MD5, SHA-1, SHA-256, SHA-512)
+  - **QR Code Generator** (offline PNG export & Share)
+  - **Text Utilities** (word/char/line counters, case converters, trim, deduplicate, sort)
+
+---
+
 ## [v1.4.1] — 2026-12-25
 
 ### 🧰 Diagnostics, Updates & Release Pipeline

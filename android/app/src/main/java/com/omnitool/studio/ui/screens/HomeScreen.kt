@@ -166,7 +166,7 @@ fun HomeScreen(onOpenScreen: (OmniScreen) -> Unit) {
 
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "OmniTool Studio v1.4.1 • Built by Cyrus Hackman • MIT License",
+            text = "OmniTool Studio v1.5.0 • Built by Cyrus Hackman • MIT License",
             style = MaterialTheme.typography.bodySmall,
             color = Slate400,
             modifier = Modifier.align(Alignment.CenterHorizontally),

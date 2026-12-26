@@ -144,6 +144,7 @@ jobs:
               f.write("|---|---|---|\n")
               f.write("| **Linux (Zorin OS / Ubuntu / Debian amd64)** | `omnitool-studio_*.deb` | `sudo apt install ./omnitool-studio_*.deb` |\n")
               f.write("| **Windows 10 / 11 (64-bit)** | `OmniToolStudio-*-Setup.exe` | Double-click to run the setup wizard |\n")
+              f.write("| **Android 8.0+ (Companion App)** | `OmniToolStudio-*-Android.apk` | Install the APK on your phone |\n")
               f.write("| **Checksums** | `SHA256SUMS.txt` | Verify with `sha256sum -c SHA256SUMS.txt` |\n")
               if notes:
                   f.write(f"\n---\n\n## What's New in {tag}\n\n{notes}\n")

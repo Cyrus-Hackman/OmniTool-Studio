@@ -35,6 +35,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.5.0" date="2026-12-26">
+      <description>
+        <p>Introduced the 100% offline Kotlin Jetpack Compose Android companion app (APK) with Image Compressor, PDF Tools, ZIP Compressor, Checksums, QR Generator, and Text Utilities.</p>
+      </description>
+    </release>
     <release version="1.4.1" date="2026-12-25">
       <description>
         <p>Added in-app log viewer, optional manual GitHub release update checker, SHA256SUMS.txt release checksums, and full pytest runs across Linux and Windows CI.</p>
