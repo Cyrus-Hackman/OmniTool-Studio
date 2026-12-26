@@ -364,7 +364,9 @@ fun PdfToolScreen() {
                                         try {
                                             for (i in 0 until renderer.pageCount) {
                                                 val page = renderer.openPage(i)
-                                                val bmp = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                                                val pw = page.width
+                                                val ph = page.height
+                                                val bmp = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888)
                                                 bmp.eraseColor(Color.WHITE)
                                                 page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                                                 page.close()
@@ -372,7 +374,7 @@ fun PdfToolScreen() {
                                                 bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality.roundToInt(), baos)
                                                 bmp.recycle()
                                                 val jpg = BitmapFactory.decodeByteArray(baos.toByteArray(), 0, baos.size())
-                                                val info = PdfDocument.PageInfo.Builder(page.width, page.height, i + 1).create()
+                                                val info = PdfDocument.PageInfo.Builder(pw, ph, i + 1).create()
                                                 val outPage = outDoc.startPage(info)
                                                 outPage.canvas.drawBitmap(jpg, 0f, 0f, null)
                                                 outDoc.finishPage(outPage)
